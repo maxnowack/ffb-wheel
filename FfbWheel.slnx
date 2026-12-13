@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FfbWheel.Core/FfbWheel.Core.csproj" />
+    <Project Path="src/FfbWheel.Cli/FfbWheel.Cli.csproj" />
+    <Project Path="src/FfbWheel.Windows/FfbWheel.Windows.csproj" />
+    <Project Path="src/FfbWheel.App/FfbWheel.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FfbWheel.Core.Tests/FfbWheel.Core.Tests.csproj" />
+  </Folder>
+</Solution>

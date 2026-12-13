@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Authors>Max Nowack</Authors>
+    <Product>FFB Wheel Bridge</Product>
+    <Version>0.1.0</Version>
+    <!-- Lets the Windows-only projects build on macOS/Linux too (no running, just compiling). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+</Project>
