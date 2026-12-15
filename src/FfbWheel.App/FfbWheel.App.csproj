@@ -25,6 +25,9 @@
     <None Include="..\..\native\win-x64\libusb-1.0.dll" Link="libusb-1.0.dll" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <!-- Replacement Logitech SDK DLL, built by native/logi-bridge/build.sh (build-windows.sh does that). -->
     <None Include="..\..\native\logi-bridge\bin\LogitechSteeringWheelEnginesWrapper.dll" Link="logi-bridge\LogitechSteeringWheelEnginesWrapper.dll" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" Condition="Exists('..\..\native\logi-bridge\bin\LogitechSteeringWheelEnginesWrapper.dll')" />
+    <!-- dinput8.dll adapter for games with the Logitech SDK built in, built by native/dinput8-proxy/build.sh. -->
+    <None Include="..\..\native\dinput8-proxy\bin\x64\dinput8.dll" Link="dinput8-adapter\x64\dinput8.dll" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" Condition="Exists('..\..\native\dinput8-proxy\bin\x64\dinput8.dll')" />
+    <None Include="..\..\native\dinput8-proxy\bin\x86\dinput8.dll" Link="dinput8-adapter\x86\dinput8.dll" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" Condition="Exists('..\..\native\dinput8-proxy\bin\x86\dinput8.dll')" />
   </ItemGroup>
 
 </Project>

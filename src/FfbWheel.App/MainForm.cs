@@ -249,9 +249,11 @@ internal sealed class MainForm : Form
         AddRow(layout, "", bridge);
         var install = new Button { Text = "Spiel einrichten ...", AutoSize = true };
         install.Click += (_, _) => InstallIntoGame();
+        var adapter = new Button { Text = "DirectInput-Adapter einrichten ...", AutoSize = true };
+        adapter.Click += (_, _) => InstallAdapter(null);
         var uninstall = new Button { Text = "Aus Spiel entfernen ...", AutoSize = true };
         uninstall.Click += (_, _) => RemoveFromGame();
-        AddRow(layout, "", Row(install, uninstall));
+        AddRow(layout, "", Row(install, adapter, uninstall));
 
         AddHeading(layout, "Lenkung");
         AddSlider(layout, "Totzone", 0, 20, config.Input.SteeringDeadZone * 100, "{0} %",
@@ -407,14 +409,35 @@ internal sealed class MainForm : Form
             UseWaitCursor = false;
         }
 
+        if (plan.SdkBuiltIn)
+        {
+            var answer = MessageBox.Show(this,
+                "Das Spiel enthält die Logitech-Schnittstelle vermutlich fest eingebaut. Dann lädt es die Ersatz-DLL " +
+                "nicht, aber der DirectInput-Adapter kann helfen.\r\n\r\nStattdessen den DirectInput-Adapter einrichten?",
+                "Spiel einrichten", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (answer == DialogResult.Yes)
+            {
+                InstallAdapter(plan);
+                return;
+            }
+
+            if (answer != DialogResult.No)
+            {
+                return;
+            }
+        }
+
         var text = plan.GameMentionsLogitech
             ? $"Das Spiel nutzt die Logitech-Schnittstelle ({string.Join(", ", plan.DllNames)}).\r\n\r\n" +
               $"Die Ersatz-DLL wird nach\r\n{plan.Folder}\r\nkopiert. Eine vorhandene Datei wird gesichert.\r\n\r\nFortfahren?"
-            : plan.Scan.HasSdkFunctionNames
-                ? "Das Spiel enthält die Logitech-Schnittstelle vermutlich fest eingebaut. Dann hilft die Ersatz-DLL " +
-                  "nicht. Trotzdem ausprobieren?\r\n\r\n" + $"Ziel: {plan.Folder}"
-                : "In diesem Ordner war kein Hinweis auf die Logitech-Schnittstelle zu finden (kopiergeschützte " +
-                  "Spiele verbergen das manchmal). Trotzdem ausprobieren?\r\n\r\n" + $"Ziel: {plan.Folder}";
+            : "In diesem Ordner war kein Hinweis auf die Logitech-Schnittstelle zu finden (kopiergeschützte " +
+              "Spiele verbergen das manchmal). Trotzdem ausprobieren?\r\n\r\n" + $"Ziel: {plan.Folder}";
+        if (plan.Is64Bit == false)
+        {
+            text += "\r\n\r\nAchtung: Das Spiel ist 32-bit, die Ersatz-DLL gibt es nur in 64-bit. " +
+                    "Für dieses Spiel besser den DirectInput-Adapter nehmen.";
+        }
+
         if (MessageBox.Show(this, text, "Spiel einrichten", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
         {
             return;
@@ -430,9 +453,74 @@ internal sealed class MainForm : Form
             "Spiel einrichten", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
     }
 
+    /// <summary>Puts the dinput8.dll adapter into a game folder (asks for the folder if no plan is given).</summary>
+    private void InstallAdapter(GameInstaller.Plan? plan)
+    {
+        const string title = "DirectInput-Adapter einrichten";
+        if (plan is null)
+        {
+            using var dialog = new FolderBrowserDialog { Description = "Installationsordner des Spiels wählen" };
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            UseWaitCursor = true;
+            try
+            {
+                plan = GameInstaller.PlanFor(dialog.SelectedPath);
+            }
+            finally
+            {
+                UseWaitCursor = false;
+            }
+        }
+
+        var source = GameInstaller.ProxyDllPath(plan.Is64Bit ?? true);
+        if (!File.Exists(source))
+        {
+            MessageBox.Show(this, $"Der Adapter fehlt: {source}", title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        var notes = new List<string>();
+        if (_app.Config.Output.Mode != OutputMode.VJoy)
+        {
+            notes.Add("Der Adapter braucht die Ausgabe „vJoy“ (Einstellungen oben): Er gibt das vJoy-Gerät " +
+                      "als Logitech-Lenkrad aus.");
+        }
+
+        if (!_app.Config.Output.LogitechBridge)
+        {
+            notes.Add("„Lenkrad als Logitech G29 anbieten“ ist aus: Dann sieht das Spiel die Achsen in " +
+                      "vJoy-Belegung statt wie bei einem G29.");
+        }
+
+        var bits = plan.Is64Bit switch { true => "64-bit", false => "32-bit", null => "unbekannt, nehme 64-bit" };
+        var text = "Der Adapter (dinput8.dll) gibt das vJoy-Gerät im Spiel als Logitech G29 aus. Er ist für Spiele " +
+                   "gedacht, die nur Logitech-Lenkräder annehmen und die Ersatz-DLL nicht laden.\r\n\r\n" +
+                   $"Ziel: {plan.Folder}\r\nSpiel: {bits}\r\n" +
+                   "Eine vorhandene dinput8.dll (z. B. von einem Mod) wird gesichert und weiter mitbenutzt." +
+                   (notes.Count > 0 ? "\r\n\r\nHinweis:\r\n- " + string.Join("\r\n- ", notes) : "") +
+                   "\r\n\r\nFortfahren?";
+        if (MessageBox.Show(this, text, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        var ok = GameInstaller.InstallProxy(plan);
+        _app.Log.Add(ok ? $"DirectInput-Adapter eingerichtet in {plan.Folder}." : $"Einrichten in {plan.Folder} fehlgeschlagen.");
+        MessageBox.Show(this,
+            ok
+                ? "Fertig. Spiel starten; sobald es das Lenkrad über den Adapter liest, steht das im Protokoll.\r\n" +
+                  "Was der Adapter tut, steht in %LOCALAPPDATA%\\FfbWheel\\dinput8-proxy.log."
+                : "Kopieren fehlgeschlagen oder abgelehnt.",
+            title, MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+    }
+
     private void RemoveFromGame()
     {
-        using var dialog = new FolderBrowserDialog { Description = "Ordner, in dem die Ersatz-DLL liegt" };
+        using var dialog = new FolderBrowserDialog { Description = "Ordner, in dem die Ersatz-DLL oder der Adapter liegt" };
         if (dialog.ShowDialog(this) != DialogResult.OK)
         {
             return;
@@ -444,7 +532,7 @@ internal sealed class MainForm : Form
             .ToList();
         if (folders.Count == 0)
         {
-            MessageBox.Show(this, "Hier ist keine Ersatz-DLL eingerichtet.", "Aus Spiel entfernen");
+            MessageBox.Show(this, "Hier ist weder Ersatz-DLL noch Adapter eingerichtet.", "Aus Spiel entfernen");
             return;
         }
 

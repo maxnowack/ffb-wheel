@@ -45,6 +45,8 @@ public sealed class LogiBridgeSession
     private int _lastGameHeartbeat;
     private long _lastGameActivityMs = long.MinValue;
     private int _lastForceSequence = -1;
+    private int _lastProxyHeartbeat;
+    private long _lastProxyActivityMs = long.MinValue;
 
     public LogiBridgeSession(
         ILogiSharedMemory memory, Func<int[]> buttonMap, Action<FfbCommand> send, Func<long>? clockMs = null)
@@ -62,12 +64,23 @@ public sealed class LogiBridgeSession
     /// <summary>Raised with true when a game starts using the bridge, false when it stops.</summary>
     public event Action<bool>? GameActiveChanged;
 
+    /// <summary>A game reads the wheel through the dinput8.dll adapter.</summary>
+    public bool ProxyActive { get; private set; }
+
+    public int? ProxyProcessId => ProxyActive ? _memory.ReadInt32(LogiBridgeLayout.ProxyProcessIdOffset) : null;
+
+    /// <summary>Raised with true when a game starts reading through the dinput8.dll adapter, false when it stops.</summary>
+    public event Action<bool>? ProxyActiveChanged;
+
     public void Initialize()
     {
         _memory.WriteInt32(LogiBridgeLayout.MagicOffset, LogiBridgeLayout.Magic);
         _memory.WriteInt32(LogiBridgeLayout.VersionOffset, LogiBridgeLayout.Version);
         _memory.WriteInt32(LogiBridgeLayout.WheelConnectedOffset, 1);
         _inputSequence = _memory.ReadInt32(LogiBridgeLayout.InputSequenceOffset) & ~1;
+        // Counters left over from an earlier run are not a sign of life.
+        _lastGameHeartbeat = _memory.ReadInt32(LogiBridgeLayout.GameHeartbeatOffset);
+        _lastProxyHeartbeat = _memory.ReadInt32(LogiBridgeLayout.ProxyHeartbeatOffset);
         WriteInput(ControllerState.Neutral);
     }
 
@@ -116,6 +129,20 @@ public sealed class LogiBridgeSession
         if (active && TryReadForces(out var state))
         {
             _translator.Apply(state);
+        }
+
+        var proxyHeartbeat = _memory.ReadInt32(LogiBridgeLayout.ProxyHeartbeatOffset);
+        if (proxyHeartbeat != _lastProxyHeartbeat)
+        {
+            _lastProxyHeartbeat = proxyHeartbeat;
+            _lastProxyActivityMs = now;
+        }
+
+        var proxy = _lastProxyActivityMs != long.MinValue && now - _lastProxyActivityMs < GameTimeoutMs;
+        if (proxy != ProxyActive)
+        {
+            ProxyActive = proxy;
+            ProxyActiveChanged?.Invoke(proxy);
         }
     }
 

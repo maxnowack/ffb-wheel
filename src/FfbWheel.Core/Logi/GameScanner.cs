@@ -117,6 +117,41 @@ public static class GameScanner
         }
     }
 
+    /// <summary>
+    /// Whether a program is 64-bit (x64 or ARM64), from the machine field of its PE header.
+    /// Null if the file is not a Windows program.
+    /// </summary>
+    public static bool? Is64Bit(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            Span<byte> header = stackalloc byte[64];
+            if (stream.Read(header) < 64 || header[0] != 'M' || header[1] != 'Z')
+            {
+                return null;
+            }
+
+            stream.Position = BitConverter.ToInt32(header[0x3C..]);
+            Span<byte> pe = stackalloc byte[6];
+            if (stream.Read(pe) < 6 || pe[0] != 'P' || pe[1] != 'E' || pe[2] != 0 || pe[3] != 0)
+            {
+                return null;
+            }
+
+            return BitConverter.ToUInt16(pe[4..]) switch
+            {
+                0x8664 or 0xAA64 => true, // x64, ARM64
+                0x014C => false,          // x86
+                _ => null,
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>DLL names from the import and delay-import tables.</summary>
     public static IReadOnlyList<string> ReadImports(string path)
     {

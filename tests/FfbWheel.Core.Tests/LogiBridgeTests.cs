@@ -302,3 +302,140 @@ public class GameScannerTests : IDisposable
         Assert.True(result.UsesDirectInput);
     }
 }
+
+public class DirectInputAdapterTests
+{
+    private readonly ArraySharedMemory _memory = new(new byte[LogiBridgeLayout.Size]);
+    private readonly List<FfbCommand> _sent = [];
+    private long _now = 1000;
+
+    private LogiBridgeSession NewSession()
+    {
+        var session = new LogiBridgeSession(_memory, () => [], _sent.Add, () => _now);
+        session.Initialize();
+        return session;
+    }
+
+    private void AdapterReads(int processId = 4242)
+    {
+        _memory.WriteInt32(LogiBridgeLayout.ProxyProcessIdOffset, processId);
+        _memory.WriteInt32(LogiBridgeLayout.ProxyHeartbeatOffset,
+            _memory.ReadInt32(LogiBridgeLayout.ProxyHeartbeatOffset) + 1);
+    }
+
+    [Fact]
+    public void Notices_a_game_reading_through_the_adapter_and_when_it_stops()
+    {
+        var session = NewSession();
+        var changes = new List<bool>();
+        session.ProxyActiveChanged += changes.Add;
+
+        session.Poll();
+        Assert.False(session.ProxyActive);
+
+        AdapterReads();
+        session.Poll();
+        Assert.True(session.ProxyActive);
+        Assert.Equal(4242, session.ProxyProcessId);
+
+        _now += LogiBridgeSession.GameTimeoutMs + 1;
+        session.Poll();
+        Assert.False(session.ProxyActive);
+        Assert.Null(session.ProxyProcessId);
+        Assert.Equal([true, false], changes);
+    }
+
+    [Fact]
+    public void Adapter_does_not_count_as_a_logitech_sdk_game()
+    {
+        // Forces through the adapter go via vJoy; the SDK force block must stay untouched.
+        var session = NewSession();
+        AdapterReads();
+        session.Poll();
+
+        Assert.True(session.ProxyActive);
+        Assert.False(session.GameActive);
+        Assert.Empty(_sent);
+    }
+
+    [Fact]
+    public void Counters_left_from_an_earlier_run_are_no_sign_of_life()
+    {
+        _memory.WriteInt32(LogiBridgeLayout.ProxyHeartbeatOffset, 77);
+        _memory.WriteInt32(LogiBridgeLayout.GameHeartbeatOffset, 55);
+        var session = NewSession();
+        session.Poll();
+
+        Assert.False(session.ProxyActive);
+        Assert.False(session.GameActive);
+    }
+
+    [Fact]
+    public void C_header_and_csharp_layout_agree()
+    {
+        var header = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "../../../../../native/logi-bridge/logi_bridge_layout.h"));
+        var defines = System.Text.RegularExpressions.Regex.Matches(header, @"#define LB_(\w+) (0x[0-9A-Fa-f]+|\d+)")
+            .ToDictionary(m => m.Groups[1].Value, m => Convert.ToInt32(m.Groups[2].Value, m.Groups[2].Value.StartsWith("0x") ? 16 : 10));
+
+        Assert.Equal(LogiBridgeLayout.Size, defines["SIZE"]);
+        Assert.Equal(LogiBridgeLayout.Magic, defines["MAGIC"]);
+        Assert.Equal(LogiBridgeLayout.Version, defines["VERSION"]);
+        Assert.Equal(LogiBridgeLayout.ToolHeartbeatOffset, defines["TOOL_HEARTBEAT_OFFSET"]);
+        Assert.Equal(LogiBridgeLayout.WheelConnectedOffset, defines["WHEEL_CONNECTED_OFFSET"]);
+        Assert.Equal(LogiBridgeLayout.GameHeartbeatOffset, defines["GAME_HEARTBEAT_OFFSET"]);
+        Assert.Equal(LogiBridgeLayout.GameProcessIdOffset, defines["GAME_PID_OFFSET"]);
+        Assert.Equal(LogiBridgeLayout.InputSequenceOffset, defines["INPUT_SEQUENCE_OFFSET"]);
+        Assert.Equal(LogiBridgeLayout.ProxyHeartbeatOffset, defines["PROXY_HEARTBEAT_OFFSET"]);
+        Assert.Equal(LogiBridgeLayout.ProxyProcessIdOffset, defines["PROXY_PID_OFFSET"]);
+        Assert.Equal(LogiBridgeLayout.InputOffset, defines["INPUT_OFFSET"]);
+        Assert.Equal(LogiBridgeLayout.InputSize, defines["INPUT_SIZE"]);
+        Assert.Equal(LogiBridgeLayout.ForceOffset, defines["FORCE_OFFSET"]);
+        Assert.Equal(LogiBridgeLayout.ForceFieldCount, defines["FORCE_FIELDS"]);
+    }
+}
+
+public class ProgramBitnessTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("ffbwheel-bits").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private string Program(ushort machine)
+    {
+        var bytes = new byte[0x100];
+        bytes[0] = (byte)'M';
+        bytes[1] = (byte)'Z';
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0x3C), 0x80);
+        "PE\0\0"u8.CopyTo(bytes.AsSpan(0x80));
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(0x84), machine);
+        var path = Path.Combine(_folder, $"game-{machine:x}.exe");
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    [Fact]
+    public void Tells_64_from_32_bit_programs()
+    {
+        Assert.True(GameScanner.Is64Bit(Program(0x8664)));
+        Assert.True(GameScanner.Is64Bit(Program(0xAA64)));
+        Assert.False(GameScanner.Is64Bit(Program(0x014C)));
+        Assert.Null(GameScanner.Is64Bit(Program(0x1234)));
+    }
+
+    [Fact]
+    public void Reads_a_real_64_bit_dll()
+    {
+        var libusb = Path.Combine(AppContext.BaseDirectory, "../../../../../native/win-x64/libusb-1.0.dll");
+        Assert.True(GameScanner.Is64Bit(libusb));
+    }
+
+    [Fact]
+    public void Other_files_are_not_programs()
+    {
+        var text = Path.Combine(_folder, "readme.exe");
+        File.WriteAllText(text, "not a program");
+        Assert.Null(GameScanner.Is64Bit(text));
+        Assert.Null(GameScanner.Is64Bit(Path.Combine(_folder, "missing.exe")));
+    }
+}

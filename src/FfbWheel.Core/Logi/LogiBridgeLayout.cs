@@ -23,6 +23,8 @@ public static class LogiBridgeLayout
     public const int GameHeartbeatOffset = 16;  // game DLL: incremented on every LogiUpdate()
     public const int GameProcessIdOffset = 20;  // game DLL
     public const int InputSequenceOffset = 24;  // tool: seqlock for the input block
+    public const int ProxyHeartbeatOffset = 28; // dinput8.dll adapter: incremented on every read
+    public const int ProxyProcessIdOffset = 32; // dinput8.dll adapter
 
     /// <summary>Input in DirectInput's DIJOYSTATE2 layout, exactly what LogiGetState() returns.</summary>
     public const int InputOffset = 64;

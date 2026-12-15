@@ -54,7 +54,7 @@ als modernes Gerät bereitstellt – **ohne** den alten Treiber von 2007.
 |---|---|
 | Ältere NFS (Porsche, Hot Pursuit 2, Underground, Most Wanted 2005, Carbon …) | vJoy-Modus, Force Feedback sollte gehen |
 | NFS Heat | vJoy-Modus mit „vJoy als Lenkrad anmelden“ (Standard). Heat gibt Force Feedback nur an Geräte, die sich als Lenkrad melden |
-| NFS Payback | Offiziell nur Logitech G29/G920 → **Logitech-Brücke** (siehe unten). Wenn die nicht greift: Xbox-Modus (Lenken + Vibration) |
+| NFS Payback | Offiziell nur Logitech G29/G920 → **Logitech-Brücke** (siehe unten). Lädt das Spiel sie nicht: **DirectInput-Adapter**. Notlösung: Xbox-Modus (Lenken + Vibration) |
 | NFS Unbound und andere neue Spiele | vJoy probieren, sonst Xbox-Modus |
 
 ### vJoy als Lenkrad anmelden (NFS Heat)
@@ -84,10 +84,44 @@ Sprünge …) gehen zurück ans Tool und werden zu echten Kräften am Lenkrad.
 **Einschränkungen – noch nicht mit dem Spiel geprüft:**
 - Die Brücke greift nur, wenn das Spiel das SDK als **DLL** lädt. Ist es fest in die `.exe`
   eingebaut, wird unsere DLL nie geladen. Das zeigt vorab `ffbwheel-cli scan-game <ordner>`.
-  Dann wäre ein DirectInput-Adapter (`dinput8.dll`) der nächste Schritt.
+  Dann ist der DirectInput-Adapter (nächster Abschnitt) der Weg.
+- Die Ersatz-DLL gibt es nur für 64-bit-Spiele; für 32-bit-Spiele den Adapter nehmen.
 - Ein Update über die EA App kann die DLL überschreiben → *Spiel einrichten* erneut ausführen.
 - Die Kräfte sind Annäherungen: Logitech legt nicht offen, wie z. B. „Schotterpiste“ genau
   aussieht. Stärke über *Force Feedback → Gesamtstärke* anpassen.
+
+### DirectInput-Adapter (Spiele mit fest eingebautem Logitech-SDK)
+
+Hat ein Spiel das Logitech-SDK in die `.exe` eingebaut, lädt es die Ersatz-DLL nie. Das
+eingebaute SDK sucht das Lenkrad dann aber selbst über **DirectInput** – und dort setzt der
+Adapter an: eine eigene `dinput8.dll` im Spielordner, die alles an das echte DirectInput
+von Windows weiterreicht und nur das vJoy-Gerät verändert:
+
+- Das Spiel sieht es als **Logitech G29** (Name, Hersteller-/Produktkennung, Gerätetyp
+  „Lenkrad“, Gerätepfad).
+- Lenkung, Pedale und Tasten kommen direkt vom Tool in der Belegung eines G29 (Gas auf Y,
+  Bremse auf Rz, Logitech-Tastenreihenfolge), passend zu dem Datenformat und den
+  Wertebereichen, die das Spiel anfordert.
+- **Force Feedback** geht unverändert an vJoy; das Tool macht daraus wie gewohnt Kräfte.
+
+Voraussetzungen: Ausgabe **vJoy** und „Lenkrad als Logitech G29 anbieten“ angehakt. In
+*vJoyConf* sollten die Achsen X, Y und Rz aktiv sein (Standard: alle) und möglichst 32 Tasten.
+
+1. *Einstellungen → DirectInput-Adapter einrichten …* → Installationsordner wählen. Das Tool
+   erkennt, ob das Spiel 64- oder 32-bit ist, und kopiert die passende `dinput8.dll` neben die
+   `.exe`. Erkennt *Spiel einrichten …* ein eingebautes SDK, bietet es den Adapter selbst an.
+2. Spiel starten. Im Protokoll erscheint „Spiel liest das Lenkrad über den
+   DirectInput-Adapter“. Was der Adapter tut, steht in `%LOCALAPPDATA%\FfbWheel\dinput8-proxy.log`.
+3. *Aus Spiel entfernen …* nimmt ihn wieder heraus.
+
+Hatte das Spiel schon eine `dinput8.dll` (manche Mods nutzen das), wird sie gesichert und
+vom Adapter weiter geladen. Optional lässt sich mit `ffbwheel-dinput8.ini` neben der DLL ein
+anderes Modell vorgeben (`[dinput8]`, `Model=G27`, `DFGT` oder `G920`), die Eingabe aus vJoy
+statt vom Tool nehmen (`ToolInput=0`) oder der Adapter abschalten (`Enabled=0`).
+
+**Noch nicht mit dem Spiel geprüft:** Ob das eingebaute SDK neben DirectInput noch auf die
+Logitech-Software (G HUB/LGS) besteht, zeigt erst der Versuch. Spiele, die DirectInput über
+COM statt über `DirectInput8Create` öffnen, umgehen den Adapter (selten).
 
 Im Modus „Beides“ sehen Spiele zwei Controller; das kann zu doppelten Eingaben führen.
 Deshalb besser pro Spiel einen Modus wählen.
@@ -122,7 +156,7 @@ Unter Windows: `ffbwheel-cli.exe monitor` usw. (nach Schritt 1 der Einrichtung).
 - .NET 11 SDK (`brew install dotnet`), alles baut auch auf dem Mac.
 - Tests: `dotnet test`
 - Windows-Paket bauen: `./build-windows.sh` → `artifacts/FfbWheel-win-x64.zip`
-  (braucht für die Logitech-DLL `brew install mingw-w64`)
+  (braucht für die Logitech-DLL und den Adapter `brew install mingw-w64`)
 
 | Projekt | Inhalt |
 |---|---|
@@ -131,6 +165,7 @@ Unter Windows: `ffbwheel-cli.exe monitor` usw. (nach Schritt 1 der Einrichtung).
 | `src/FfbWheel.App` | Tray-App mit Live-Anzeige, Einstellungen, Kraft-Tests |
 | `src/FfbWheel.Cli` | Diagnose-Tool |
 | `native/logi-bridge` | Ersatz-DLL für das Logitech-Lenkrad-SDK (C, mit mingw-w64 gebaut) |
+| `native/dinput8-proxy` | DirectInput-Adapter `dinput8.dll` für x64 und x86 (C++, mit mingw-w64 gebaut) |
 | `tests/FfbWheel.Core.Tests` | Tests inkl. simuliertem Lenkrad |
 | `treiber-x64/` | Originaler x64-Treiber von 2007 (Plan B, siehe `TESTANLEITUNG.md`) |
 
@@ -151,7 +186,7 @@ Deshalb ist alles Unklare einstellbar, und `monitor` zeigt die Rohdaten:
 - **vJoy-Einheiten** bei Richtung, Totband und Hüllkurve: aus der SDK-Doku übernommen,
   im Spiel zu prüfen.
 - **NFS Payback:** ob das Spiel das Logitech-SDK als DLL lädt (`scan-game`) und ob es die
-  Brücke als G29 akzeptiert.
+  Brücke bzw. den DirectInput-Adapter als G29 akzeptiert.
 - **NFS Heat:** ob die Anmeldung als Lenkrad reicht, damit Heat Force Feedback schickt.
 
 ## Lizenzen
@@ -164,3 +199,4 @@ Deshalb ist alles Unklare einstellbar, und `monitor` zeigt die Rohdaten:
 - Die Logitech-Ersatz-DLL enthält keinen Code von Logitech, nur die öffentlich dokumentierten
   Funktionsnamen des SDK (zur Kompatibilität). Sie gibt sich gegenüber dem Spiel als G29 aus;
   gedacht für den privaten Gebrauch, vor einer Veröffentlichung Namens- und Markenfragen klären.
+  Dasselbe gilt für den DirectInput-Adapter, der das vJoy-Gerät als Logitech-Lenkrad ausgibt.

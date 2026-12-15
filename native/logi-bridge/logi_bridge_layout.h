@@ -1,5 +1,6 @@
 /*
- * Shared memory layout between FfbWheel.exe and the replacement Logitech SDK DLL.
+ * Shared memory layout between FfbWheel.exe, the replacement Logitech SDK DLL and the
+ * dinput8.dll adapter (native/dinput8-proxy).
  * Must match src/FfbWheel.Core/Logi/LogiBridgeLayout.cs exactly.
  */
 #pragma once
@@ -16,6 +17,9 @@
 #define LB_GAME_HEARTBEAT_OFFSET 16
 #define LB_GAME_PID_OFFSET 20
 #define LB_INPUT_SEQUENCE_OFFSET 24
+/* Written by the dinput8.dll adapter while a game reads the wheel through it. */
+#define LB_PROXY_HEARTBEAT_OFFSET 28
+#define LB_PROXY_PID_OFFSET 32
 
 #define LB_INPUT_OFFSET 64
 #define LB_INPUT_SIZE 272

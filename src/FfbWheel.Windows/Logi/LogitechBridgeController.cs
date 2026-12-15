@@ -52,6 +52,14 @@ public sealed class LogitechBridgeController : IVirtualController
                 ? $"Spiel nutzt das Lenkrad über die Logitech-Schnittstelle{game}."
                 : "Spiel hat die Logitech-Schnittstelle beendet.");
         };
+        _session.ProxyActiveChanged += active =>
+        {
+            var pid = _session.ProxyProcessId;
+            var game = pid is { } id ? ProcessName(id) : "";
+            _log(active
+                ? $"Spiel liest das Lenkrad über den DirectInput-Adapter{game}."
+                : "Spiel liest nicht mehr über den DirectInput-Adapter.");
+        };
 
         lock (_lock)
         {

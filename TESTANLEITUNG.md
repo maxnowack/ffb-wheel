@@ -106,7 +106,7 @@ ffbwheel-cli.exe scan-game "C:\Program Files\EA Games\Need for Speed Payback"
 ```
 
 Den Pfad an die eigene Installation anpassen, für Heat genauso. **Ausgabe aufheben** – sie
-zeigt, ob die Logitech-Brücke zu Payback passt.
+zeigt, ob die Logitech-Brücke zu Payback passt oder ob der DirectInput-Adapter nötig ist.
 
 **NFS Heat:**
 1. Modus *vJoy*, „vJoy als Lenkrad anmelden“ ist angehakt (Standard). Einmal Windows neu
@@ -122,10 +122,23 @@ zeigt, ob die Logitech-Brücke zu Payback passt.
 3. Lenken, Gas, Bremse, Tasten testen; auf Kräfte achten (Zentrierung, Rütteln auf Schotter,
    Stöße bei Kollisionen).
 4. Passiert nichts: Datei `%LOCALAPPDATA%\FfbWheel\logi-bridge.log` prüfen. Fehlt sie, hat
-   das Spiel die DLL nicht geladen. Dann *Aus Spiel entfernen …* und **Xbox-Modus**
-   verwenden (Lenkung über den „Stick“, Vibration aufs Lenkrad).
+   das Spiel die DLL nicht geladen. Dann *Aus Spiel entfernen …* und weiter mit dem Adapter.
 
-Notieren, was geht und was nicht, plus `logi-bridge.log` und die `scan-game`-Ausgabe
+**NFS Payback mit DirectInput-Adapter** (wenn `scan-game` „fest eingebaut“ meldet oder die
+Ersatz-DLL nicht geladen wird):
+1. Modus *vJoy*, „Lenkrad als Logitech G29 anbieten“ angehakt.
+2. *Einstellungen → DirectInput-Adapter einrichten …* → Payback-Ordner wählen, bestätigen.
+3. Spiel starten. Im Tool-Protokoll sollte stehen: „Spiel liest das Lenkrad über den
+   DirectInput-Adapter“. Im Spiel sollte ein Logitech G29 erkannt werden.
+4. Wie oben Lenkung, Pedale, Tasten und Kräfte testen. Achsen vertauscht oder Pedale
+   verkehrt herum: notieren, das lässt sich im Adapter nachziehen.
+5. Passiert nichts: `%LOCALAPPDATA%\FfbWheel\dinput8-proxy.log` prüfen. Fehlt sie, hat das
+   Spiel den Adapter nicht geladen. Steht dort zwar „vJoy device is shown …“, das Spiel
+   meldet aber kein Lenkrad, verlangt das eingebaute SDK vermutlich die Logitech-Software.
+   Dann *Aus Spiel entfernen …* und **Xbox-Modus** verwenden (Lenkung über den „Stick“,
+   Vibration aufs Lenkrad).
+
+Notieren, was geht und was nicht, plus `logi-bridge.log`, `dinput8-proxy.log` und die `scan-game`-Ausgabe
 aufheben – damit lässt sich gezielt nachbessern.
 
 ---

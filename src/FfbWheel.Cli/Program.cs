@@ -69,6 +69,16 @@ int ScanGame(string? folder)
         }
     }
 
+    var programs = result.Files
+        .Where(f => f.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        .Select(f => (f.Path, Bits: GameScanner.Is64Bit(f.Path)))
+        .Where(p => p.Bits is not null)
+        .ToList();
+    foreach (var (path, bits) in programs)
+    {
+        Console.WriteLine($"  {Path.GetRelativePath(folder, path)} ist {(bits == true ? "64" : "32")}-bit");
+    }
+
     Console.WriteLine();
     if (result.LogitechDlls.Count > 0)
     {
@@ -80,7 +90,8 @@ int ScanGame(string? folder)
     {
         Console.WriteLine("Ergebnis: Logitech-Funktionsnamen gefunden, aber keine Logitech-DLL.");
         Console.WriteLine("  Das SDK ist vermutlich fest eingebaut – die Ersatz-DLL wird dann nicht geladen.");
-        Console.WriteLine("  Diese Ausgabe aufheben: dann ist ein DirectInput-Adapter (dinput8.dll) der Weg.");
+        Console.WriteLine("  Der Weg ist der DirectInput-Adapter: in FfbWheel \"DirectInput-Adapter einrichten ...\"");
+        Console.WriteLine("  (oder dinput8-adapter\\x64 bzw. \\x86\\dinput8.dll neben die .exe des Spiels kopieren).");
     }
     else
     {
@@ -114,7 +125,7 @@ int Help()
           ffb sine <0-100> <ms>   Vibration für 2 Sekunden mit Periode in ms
           ffb spring <0-100>      Federeffekt für 5 Sekunden
           ffb damper <0-100>      Dämpfung für 5 Sekunden
-          scan-game <ordner>      Spielordner prüfen: Passt die Logitech-Ersatz-DLL?
+          scan-game <ordner>      Spielordner prüfen: Ersatz-DLL oder DirectInput-Adapter?
 
         Optionen:
           --vid 06F8 --pid 0004   anderes Gerät (Hex)

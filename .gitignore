@@ -6,3 +6,4 @@ artifacts/
 .idea/
 .DS_Store
 native/logi-bridge/bin/
+native/dinput8-proxy/bin/
