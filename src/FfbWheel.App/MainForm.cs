@@ -1,15 +1,15 @@
 using FfbWheel.Config;
-using FfbWheel.IForce;
 using FfbWheel.Input;
 using FfbWheel.Windows.Logi;
-using FfbWheel.Windows.VJoy;
+using FfbWheel.Wheel;
+using FfbWheel.Windows.Registration;
 
 namespace FfbWheel.App;
 
 /// <summary>Status, live view, settings and force tests.</summary>
 internal sealed class MainForm : Form
 {
-    private const int ButtonCount = 12;
+    private const int ButtonCount = 24;
 
     private readonly TrayContext _app;
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 33 };
@@ -27,16 +27,16 @@ internal sealed class MainForm : Form
         Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill,
         Font = new Font(FontFamily.GenericMonospace, 8.5f),
     };
-    private readonly CheckBox _logPackets = new() { Text = "USB-Pakete mitschreiben (nur zur Fehlersuche)", AutoSize = true };
+    private readonly CheckBox _logPackets = new() { Text = "Datenpakete mitschreiben (nur zur Fehlersuche)", AutoSize = true };
 
-    private volatile IForceInputReport? _lastReport;
+    private volatile WheelInputReport? _lastReport;
     private volatile ControllerState? _lastState;
     private bool _loading;
 
     public MainForm(TrayContext app)
     {
         _app = app;
-        Text = "FFB Wheel – Thrustmaster Force Feedback Racing Wheel";
+        Text = "FFB Wheel – FR-TEC FR-Force Racing Wheel";
         Icon = TrayIcons.Create(Color.FromArgb(0, 150, 70));
         StartPosition = FormStartPosition.CenterScreen;
         Size = new Size(640, 640);
@@ -74,8 +74,8 @@ internal sealed class MainForm : Form
         _details.Text =
             (connected
                 ? $"{service.DeviceInfo}\r\n"
-                : "Lenkrad anstecken. Unter Windows muss es einmalig mit Zadig auf WinUSB umgestellt sein.\r\n") +
-            $"Für Spiele sichtbar als: {(outputs.Count > 0 ? string.Join(", ", outputs) : "– (siehe Protokoll)")}";
+                : "Lenkrad per USB anstecken und in den PC-Modus schalten.\r\n") +
+            $"Für Spiele sichtbar als: {string.Join(", ", outputs.Prepend("FR-TEC-Lenkrad (direkt)"))}";
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -100,7 +100,7 @@ internal sealed class MainForm : Form
         base.OnFormClosed(e);
     }
 
-    private void OnInput(IForceInputReport report, ControllerState state)
+    private void OnInput(WheelInputReport report, ControllerState state)
     {
         _lastReport = report;
         _lastState = state;
@@ -202,32 +202,26 @@ internal sealed class MainForm : Form
         var output = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300 };
         output.Items.AddRange(
         [
-            "vJoy-Lenkrad (mit Force Feedback)",
-            "Xbox-360-Controller (Vibration statt Force Feedback)",
-            "Beides",
+            "Lenkrad direkt (mit Force Feedback)",
+            "Zusätzlich Xbox-360-Controller (nur Vibration)",
         ]);
         output.SelectedIndex = (int)config.Output.Mode;
         output.SelectedIndexChanged += (_, _) =>
             Update(c => c with { Output = c.Output with { Mode = (OutputMode)output.SelectedIndex } });
         AddRow(layout, "Ausgabe für Spiele", output);
 
-        var vjoyId = new NumericUpDown { Minimum = 1, Maximum = 16, Value = config.Output.VJoyDeviceId, Width = 60 };
-        vjoyId.ValueChanged += (_, _) =>
-            Update(c => c with { Output = c.Output with { VJoyDeviceId = (uint)vjoyId.Value } });
-        AddRow(layout, "vJoy-Gerät", vjoyId);
-
         var asWheel = new CheckBox
         {
-            Text = "vJoy als Lenkrad anmelden (für Force Feedback z. B. in NFS Heat)",
+            Text = "Bei Windows als Lenkrad anmelden (für Force Feedback z. B. in NFS Heat)",
             AutoSize = true,
-            Checked = config.Output.RegisterVJoyAsWheel,
+            Checked = config.Output.RegisterAsWheel,
         };
         asWheel.CheckedChanged += (_, _) =>
-            Update(c => c with { Output = c.Output with { RegisterVJoyAsWheel = asWheel.Checked } });
+            Update(c => c with { Output = c.Output with { RegisterAsWheel = asWheel.Checked } });
         var machineWide = new Button { Text = "Auch systemweit eintragen ...", AutoSize = true };
         machineWide.Click += (_, _) =>
         {
-            var ok = VJoyWheelRegistration.RegisterForMachine(12);
+            var ok = WheelRegistration.RegisterForMachine(24);
             MessageBox.Show(this,
                 ok
                     ? "Eingetragen. Wirksam nach einem Neustart von Windows."
@@ -324,10 +318,8 @@ internal sealed class MainForm : Form
 
         AddSlider(layout, "Gesamtstärke", 0, 100, ffb.Strength * 100, "{0} %",
             v => Update(c => c with { ForceFeedback = c.ForceFeedback with { Strength = v / 100.0 } }));
-        AddSlider(layout, "Zentrierung ohne Spiel", 0, 100, ffb.IdleCenteringPercent, "{0} %",
-            v => Update(c => c with { ForceFeedback = c.ForceFeedback with { IdleCenteringPercent = v } }));
-        AddSlider(layout, "Zentrierung im Spiel", 0, 100, ffb.GameCenteringPercent, "{0} %",
-            v => Update(c => c with { ForceFeedback = c.ForceFeedback with { GameCenteringPercent = v } }));
+        AddSlider(layout, "Zentrierung (Xbox)", 0, 100, ffb.CenteringPercent, "{0} %",
+            v => Update(c => c with { ForceFeedback = c.ForceFeedback with { CenteringPercent = v } }));
         AddSlider(layout, "Federkräfte", 0, 200, ffb.SpringScale * 100, "{0} %",
             v => Update(c => c with { ForceFeedback = c.ForceFeedback with { SpringScale = v / 100.0 } }));
         AddSlider(layout, "Dämpfung/Reibung", 0, 200, ffb.DamperScale * 100, "{0} %",
@@ -360,7 +352,8 @@ internal sealed class MainForm : Form
             MaximumSize = new Size(560, 0),
             ForeColor = Color.DimGray,
             Text = "\"Drücken links\" muss das Lenkrad nach links ziehen. Wenn nicht: \"Kräfte links/rechts umkehren\" " +
-                   "anhaken. Die Feder sollte das Lenkrad in die Mitte ziehen.",
+                   "anhaken. Die Feder sollte das Lenkrad in die Mitte ziehen. Diese Regler gelten für Logitech-Brücke, " +
+                   "Vibration und Tests; Spiele mit eigenem Force Feedback regeln die Stärke selbst.",
         };
         layout.Controls.Add(hint);
         layout.SetColumnSpan(hint, 2);
@@ -484,20 +477,14 @@ internal sealed class MainForm : Form
         }
 
         var notes = new List<string>();
-        if (_app.Config.Output.Mode != OutputMode.VJoy)
-        {
-            notes.Add("Der Adapter braucht die Ausgabe „vJoy“ (Einstellungen oben): Er gibt das vJoy-Gerät " +
-                      "als Logitech-Lenkrad aus.");
-        }
-
         if (!_app.Config.Output.LogitechBridge)
         {
-            notes.Add("„Lenkrad als Logitech G29 anbieten“ ist aus: Dann sieht das Spiel die Achsen in " +
-                      "vJoy-Belegung statt wie bei einem G29.");
+            notes.Add("„Lenkrad als Logitech G29 anbieten“ ist aus: Dann sieht das Spiel die Achsen und " +
+                      "Tasten in der Belegung des FR-TEC statt wie bei einem G29.");
         }
 
         var bits = plan.Is64Bit switch { true => "64-bit", false => "32-bit", null => "unbekannt, nehme 64-bit" };
-        var text = "Der Adapter (dinput8.dll) gibt das vJoy-Gerät im Spiel als Logitech G29 aus. Er ist für Spiele " +
+        var text = "Der Adapter (dinput8.dll) gibt das Lenkrad im Spiel als Logitech G29 aus. Er ist für Spiele " +
                    "gedacht, die nur Logitech-Lenkräder annehmen und die Ersatz-DLL nicht laden.\r\n\r\n" +
                    $"Ziel: {plan.Folder}\r\nSpiel: {bits}\r\n" +
                    "Eine vorhandene dinput8.dll (z. B. von einem Mod) wird gesichert und weiter mitbenutzt." +

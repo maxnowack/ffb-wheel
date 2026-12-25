@@ -2,16 +2,15 @@ using System.Globalization;
 using FfbWheel;
 using FfbWheel.Config;
 using FfbWheel.Ffb;
-using FfbWheel.IForce;
 using FfbWheel.Input;
 using FfbWheel.Logi;
-using FfbWheel.Usb;
+using FfbWheel.Wheel;
 
-// Diagnostics for the wheel. Runs on Windows (after the WinUSB setup), macOS and Linux.
+// Diagnostics for the wheel. Runs on Windows and macOS.
 
 var arguments = args.ToList();
-var vendorId = TakeHexOption(arguments, "--vid") ?? LibUsbTransport.DefaultVendorId;
-var productId = TakeHexOption(arguments, "--pid") ?? LibUsbTransport.DefaultProductId;
+var vendorId = TakeHexOption(arguments, "--vid") ?? HidWheelTransport.DefaultVendorId;
+var productId = TakeHexOption(arguments, "--pid") ?? HidWheelTransport.DefaultProductId;
 var command = arguments.FirstOrDefault()?.ToLowerInvariant() ?? "help";
 
 try
@@ -21,6 +20,7 @@ try
         "list" => List(),
         "info" => Info(),
         "monitor" => Monitor(),
+        "learn" => Learn(arguments.Skip(1).FirstOrDefault() ?? "tasten.json"),
         "ffb" => ForceTest(arguments.Skip(1).ToArray()),
         "scan-game" => ScanGame(arguments.Skip(1).FirstOrDefault()),
         _ => Help(),
@@ -98,7 +98,7 @@ int ScanGame(string? folder)
         Console.WriteLine("Ergebnis: Keine Spur des Logitech-SDK. Das Spiel spricht Lenkräder anders an.");
         if (result.UsesDirectInput)
         {
-            Console.WriteLine("  Es nutzt DirectInput: vJoy-Modus mit \"Als Lenkrad anmelden\" probieren.");
+            Console.WriteLine("  Es nutzt DirectInput: Lenkrad direkt verwenden, \"Als Lenkrad anmelden\" angehakt lassen.");
         }
         else if (result.UsesXInput)
         {
@@ -114,13 +114,13 @@ int ScanGame(string? folder)
 int Help()
 {
     Console.WriteLine("""
-        FFB Wheel – Diagnose für das Thrustmaster/Guillemot Force Feedback Racing Wheel
+        FFB Wheel – Diagnose für das FR-TEC FR-Force Racing Wheel
 
         Befehle:
-          list                    Alle USB-Geräte auflisten
-          info                    Lenkrad öffnen, Deskriptoren und Fähigkeiten anzeigen
+          list                    Alle Eingabegeräte (HID) auflisten
+          info                    Lenkrad öffnen und Fähigkeiten anzeigen
           monitor                 Rohdaten und ausgewertete Eingaben live anzeigen (Strg+C beendet)
-          ffb center <0-100>      Zentrierfeder des Lenkrads einstellen
+          learn [datei]           Tasten und Pedale Schritt für Schritt zuordnen
           ffb push <-100..100>    Konstante Kraft für 2 Sekunden (negativ = links)
           ffb sine <0-100> <ms>   Vibration für 2 Sekunden mit Periode in ms
           ffb spring <0-100>      Federeffekt für 5 Sekunden
@@ -128,92 +128,62 @@ int Help()
           scan-game <ordner>      Spielordner prüfen: Ersatz-DLL oder DirectInput-Adapter?
 
         Optionen:
-          --vid 06F8 --pid 0004   anderes Gerät (Hex)
+          --vid 11FF --pid FF47   anderes Gerät (Hex)
         """);
     return 0;
 }
 
 int List()
 {
-    var devices = LibUsbTransport.ListDevices();
-    foreach (var device in devices)
+    foreach (var (vendor, product, name) in HidWheelTransport.ListDevices())
     {
-        var marker = device.VendorId == vendorId && device.ProductId == productId ? "  <- Lenkrad" : "";
-        Console.WriteLine($"{device}{marker}");
-    }
-
-    if (devices.Count == 0)
-    {
-        Console.WriteLine("Keine USB-Geräte gefunden.");
+        var marker = vendor == vendorId && product == productId ? "  <- Lenkrad" : "";
+        Console.WriteLine($"{vendor:X4}:{product:X4}  {name}{marker}");
     }
 
     return 0;
 }
 
-LibUsbTransport OpenOrExit()
-{
-    var transport = LibUsbTransport.TryOpen(vendorId, productId);
-    if (transport is null)
-    {
-        throw new IOException(
-            $"Lenkrad {vendorId:X4}:{productId:X4} nicht gefunden. Angesteckt? " +
-            "Unter Windows muss es mit Zadig auf WinUSB umgestellt sein.");
-    }
-
-    return transport;
-}
+WheelDevice OpenOrExit() =>
+    new(HidWheelTransport.TryOpen(vendorId, productId)
+        ?? throw new IOException($"Lenkrad {vendorId:X4}:{productId:X4} nicht gefunden. Angesteckt und im PC-Modus?"));
 
 int Info()
 {
-    using var transport = OpenOrExit();
-    Console.WriteLine($"Geöffnet: {transport.Interface}");
-    Console.WriteLine($"  {transport.InEndpoint}");
-    Console.WriteLine($"  {transport.OutEndpoint}");
-    Console.WriteLine();
-
-    foreach (var query in "OMPBNVE")
-    {
-        var response = transport.Query((byte)query);
-        Console.WriteLine($"Abfrage '{query}': {(response is null ? "keine Antwort" : Convert.ToHexString(response))}");
-    }
-
-    Console.WriteLine();
-    using var device = new IForceDevice(transport, Console.WriteLine);
-    device.Initialize();
+    using var device = OpenOrExit();
+    Console.WriteLine($"Geöffnet: {device.Info.Name}");
+    Console.WriteLine($"  Gleichzeitige Effekte: {device.Info.MaxEffects}");
+    Console.WriteLine($"  Effektspeicher: {device.Info.EffectMemory} Bytes");
     return 0;
+}
+
+int Learn(string path)
+{
+    using var device = OpenOrExit();
+    return LearnWizard.Run(device, path);
 }
 
 int Monitor()
 {
-    var transport = OpenOrExit();
-    using var device = new IForceDevice(transport, Console.WriteLine);
-    device.Initialize();
-
+    using var device = OpenOrExit();
     var processor = new InputProcessor(new InputSettings());
     var lastLine = "";
-    device.PacketReceived += packet =>
+    device.InputReceived += report =>
     {
-        if (IForceReportParser.Parse(packet) is IForceInputReport report)
+        var state = processor.Process(report);
+        var axes = string.Join(" ", Enumerable.Range(0, WheelInputReport.AxisCount).Select(i => $"{report.Axis(i),6}"));
+        var buttons = string.Join(",", Enumerable.Range(0, 24).Where(i => (report.Buttons & (1u << i)) != 0).Select(i => i + 1));
+        var line = $"{axes} | Lenkung {state.Steering:+0.00;-0.00} Gas {state.Gas:0.00} Bremse {state.Brake:0.00} " +
+                   $"Hat {report.Hat,2} Tasten {buttons}";
+        if (line != lastLine)
         {
-            var state = processor.Process(report);
-            var line =
-                $"{report.ToHex(),-24} Lenkung {state.Steering,6:+0.00;-0.00} " +
-                $"Gas {state.Gas,4:0.00} Bremse {state.Brake,4:0.00} " +
-                $"Tasten {Convert.ToString(report.Buttons, 2).PadLeft(12, '0')} Hat {report.Hat,2}";
-            if (line != lastLine)
-            {
-                Console.WriteLine(line);
-                lastLine = line;
-            }
-        }
-        else
-        {
-            Console.WriteLine($"Paket: {Convert.ToHexString(packet)}");
+            Console.WriteLine(line);
+            lastLine = line;
         }
     };
 
     device.Start();
-    Console.WriteLine("Lenkrad bewegen, Pedale und Tasten drücken. Strg+C beendet.");
+    Console.WriteLine("Achsen X Y Z Rx Ry Rz Slider. Lenkrad bewegen, Pedale und Tasten drücken. Strg+C beendet.");
     WaitForCancel(Timeout.InfiniteTimeSpan);
     return 0;
 }
@@ -228,26 +198,18 @@ int ForceTest(string[] options)
     var kind = options[0].ToLowerInvariant();
     var value = int.Parse(options[1], CultureInfo.InvariantCulture);
 
-    var transport = OpenOrExit();
-    using var device = new IForceDevice(transport, Console.WriteLine);
-    device.Initialize();
-    device.PacketSent += packet => Console.WriteLine($"-> {packet}");
+    using var device = OpenOrExit();
+    device.PacketSent += packet => Console.WriteLine($"-> {Convert.ToHexString(packet)}");
+    var position = 0;
+    device.InputReceived += report => position = report.Axis(0);
     device.Start();
 
-    var settings = new FfbSettings { Strength = 1.0, IdleCenteringPercent = 0, GameCenteringPercent = 0 };
-    var effects = new FfbEffectManager(new IForceDeviceEffectTarget(device), settings, Console.WriteLine);
-    effects.Initialize();
+    var effects = new FfbEffectManager(device, new FfbSettings { Strength = 1.0 }, Console.WriteLine);
 
     const int id = 1;
     var duration = TimeSpan.FromSeconds(2);
     switch (kind)
     {
-        case "center":
-            device.Send(IForceProtocol.AutoCenter(value));
-            Console.WriteLine($"Zentrierfeder auf {value} %. Enter beendet.");
-            Console.ReadLine();
-            return 0;
-
         case "push":
             effects.Handle(new FfbCreateEffect(id, FfbEffectType.Constant));
             effects.Handle(new FfbSetConstant(id, value * 100));
@@ -275,10 +237,10 @@ int ForceTest(string[] options)
     }
 
     effects.Handle(new FfbOperate(id, FfbEffectOperation.Start, 1));
-    Console.WriteLine($"Effekt läuft {duration.TotalSeconds:0} Sekunden ...");
+    Console.WriteLine($"Effekt läuft {duration.TotalSeconds:0} Sekunden, Lenkung bei {position} ...");
     WaitForCancel(duration);
-    effects.Handle(new FfbFreeEffect(id));
-    Thread.Sleep(200);
+    effects.Clear();
+    Console.WriteLine($"Lenkung danach bei {position}.");
     return 0;
 }
 

@@ -1,14 +1,12 @@
-using FfbWheel.IForce;
+using FfbWheel.Wheel;
 
 namespace FfbWheel.Ffb;
 
 /// <summary>
-/// Turns DirectInput-style force feedback commands into I-Force packets.
-///
-/// Effects are stored and played by the wheel itself (like with the original
-/// driver): each effect gets a channel plus up to two parameter blocks in the
-/// wheel's memory. Later changes only resend the parameter block that changed,
-/// which keeps the slow USB link free for fast updates.
+/// Plays force feedback commands on the wheel. Used for forces that do not reach the wheel on their
+/// own: the Logitech bridge, Xbox rumble and the test buttons. Games with DirectInput force feedback
+/// talk to the wheel directly, so this class sends nothing until a command arrives and never resets
+/// the wheel.
 ///
 /// Thread-safe: commands may arrive from several threads.
 /// </summary>
@@ -17,32 +15,22 @@ public sealed class FfbEffectManager
     /// <summary>Effect id used for Xbox rumble.</summary>
     public const int RumbleEffectId = -1;
 
-    private readonly IIForceEffectTarget _target;
+    private const int CenteringEffectId = -2;
+
+    private readonly WheelDevice _device;
     private readonly Action<string> _log;
-    private readonly Dictionary<int, EffectSlot> _slots = new();
+    private readonly Dictionary<int, Slot> _slots = [];
     private readonly Lock _lock = new();
     private FfbSettings _settings;
-    private byte _deviceGain = 255;
-    private int? _sentCentering;
-    private byte? _sentGain;
+    private double _gameGain = 1;
+    private bool _centering;
+    private bool _ready;
 
-    public FfbEffectManager(IIForceEffectTarget target, FfbSettings settings, Action<string>? log = null)
+    public FfbEffectManager(WheelDevice device, FfbSettings settings, Action<string>? log = null)
     {
-        _target = target;
+        _device = device;
         _settings = settings;
         _log = log ?? (_ => { });
-    }
-
-    /// <summary>Whether a game currently has effects on the wheel.</summary>
-    public bool GameActive
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _slots.Keys.Any(id => id > 0);
-            }
-        }
     }
 
     public int EffectCount
@@ -56,88 +44,98 @@ public sealed class FfbEffectManager
         }
     }
 
-    /// <summary>Sends gain and centering spring. Call once after connecting.</summary>
-    public void Initialize()
+    public void UpdateSettings(FfbSettings settings) => Guarded("Einstellungen", () =>
     {
-        lock (_lock)
-        {
-            _sentCentering = null;
-            _sentGain = null;
-            UpdateGainLocked();
-            UpdateCenteringLocked();
-        }
-    }
+        _settings = settings;
+        UpdateCentering();
+        SyncAll();
+    });
 
-    public void UpdateSettings(FfbSettings settings)
+    /// <summary>
+    /// Turns the centering spring on or off. Only wanted while games see an Xbox controller, because
+    /// then nothing else pulls the wheel back to the center.
+    /// </summary>
+    public void SetCentering(bool enabled) => Guarded("Zentrierung", () =>
     {
-        lock (_lock)
-        {
-            _settings = settings;
-            UpdateGainLocked();
-            UpdateCenteringLocked();
-            foreach (var slot in _slots.Values)
-            {
-                SyncLocked(slot);
-            }
-        }
-    }
+        _centering = enabled;
+        UpdateCentering();
+    });
 
-    public void Handle(FfbCommand command)
+    public void Handle(FfbCommand command) => Guarded(command.GetType().Name, () => HandleLocked(command));
+
+    /// <summary>Plays Xbox controller rumble as a vibration on the wheel.</summary>
+    /// <param name="largeMotor">0 .. 255 (low frequency)</param>
+    /// <param name="smallMotor">0 .. 255 (high frequency)</param>
+    public void SetRumble(byte largeMotor, byte smallMotor) => Guarded("Vibration", () =>
+    {
+        var strength = Math.Clamp(Math.Max(largeMotor, smallMotor * 0.6) / 255.0 * _settings.RumbleScale, 0, 1);
+        if (strength < 0.02)
+        {
+            HandleLocked(new FfbFreeEffect(RumbleEffectId));
+            return;
+        }
+
+        // Low frequency rumble feels best as a slow shake, high frequency as a buzz.
+        var periodic = new FfbSetPeriodic(
+            RumbleEffectId, (int)(strength * 10000), 0, 0, largeMotor >= smallMotor ? 60 : 30);
+        if (_slots.ContainsKey(RumbleEffectId))
+        {
+            HandleLocked(periodic);
+            return;
+        }
+
+        Play(RumbleEffectId, FfbEffectType.Sine, periodic);
+    });
+
+    /// <summary>Removes this tool's effects from the wheel; effects of games stay.</summary>
+    public void Clear() => Guarded("Aufräumen", () =>
+    {
+        foreach (var id in _slots.Keys.ToList())
+        {
+            HandleLocked(new FfbFreeEffect(id));
+        }
+    });
+
+    private void Guarded(string what, Action action)
     {
         lock (_lock)
         {
             try
             {
-                HandleLocked(command);
+                action();
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or TimeoutException)
             {
-                _log($"Force-Feedback-Befehl {command.GetType().Name} fehlgeschlagen: {ex.Message}");
+                _log($"Force Feedback ({what}) fehlgeschlagen: {ex.Message}");
             }
         }
     }
 
-    /// <summary>
-    /// Plays Xbox controller rumble as a vibration on the wheel.
-    /// </summary>
-    /// <param name="largeMotor">0 .. 255 (low frequency)</param>
-    /// <param name="smallMotor">0 .. 255 (high frequency)</param>
-    public void SetRumble(byte largeMotor, byte smallMotor)
+    private void Play(int id, FfbEffectType type, FfbCommand parameters)
     {
-        var strength = Math.Max(largeMotor, smallMotor * 0.6) / 255.0 * _settings.RumbleScale;
-        strength = Math.Clamp(strength, 0, 1);
+        HandleLocked(new FfbCreateEffect(id, type));
+        HandleLocked(parameters);
+        HandleLocked(new FfbSetEffect(id, type, null, 0, 255, 1));
+        HandleLocked(new FfbOperate(id, FfbEffectOperation.Start, 1));
+    }
 
-        lock (_lock)
+    private void UpdateCentering()
+    {
+        var strength = _centering ? Math.Clamp(_settings.CenteringPercent, 0, 100) * 100 : 0;
+        if (strength == 0)
         {
-            if (strength < 0.02)
-            {
-                if (_slots.ContainsKey(RumbleEffectId))
-                {
-                    HandleLocked(new FfbOperate(RumbleEffectId, FfbEffectOperation.Stop, 1));
-                }
+            HandleLocked(new FfbFreeEffect(CenteringEffectId));
+            return;
+        }
 
-                return;
-            }
-
-            // Low frequency rumble feels best as a slow shake, high frequency as a buzz.
-            var period = largeMotor >= smallMotor ? 60 : 30;
-            var periodic = new FfbSetPeriodic(RumbleEffectId, (int)(strength * 10000), 0, 0, period);
-
-            if (!_slots.ContainsKey(RumbleEffectId))
-            {
-                HandleLocked(new FfbCreateEffect(RumbleEffectId, FfbEffectType.Sine));
-                HandleLocked(periodic);
-                HandleLocked(new FfbSetEffect(RumbleEffectId, FfbEffectType.Sine, null, 0, 255, 1.0));
-            }
-            else
-            {
-                HandleLocked(periodic);
-            }
-
-            if (!_slots[RumbleEffectId].Playing)
-            {
-                HandleLocked(new FfbOperate(RumbleEffectId, FfbEffectOperation.Start, 1));
-            }
+        var condition = new FfbSetCondition(CenteringEffectId, false, 0, strength, strength, 10000, 10000, 0);
+        if (_slots.ContainsKey(CenteringEffectId))
+        {
+            HandleLocked(condition);
+        }
+        else
+        {
+            Play(CenteringEffectId, FfbEffectType.Spring, condition);
         }
     }
 
@@ -145,546 +143,176 @@ public sealed class FfbEffectManager
     {
         switch (command)
         {
-            case FfbCreateEffect create:
-                if (_slots.TryGetValue(create.EffectId, out var existing))
+            case FfbCreateEffect c:
+                Free(c.EffectId);
+                Create(c.EffectId, c.Type);
+                break;
+
+            case FfbSetEffect c when _slots.TryGetValue(c.EffectId, out var slot):
+                slot.Effect = c;
+                Sync(slot);
+                break;
+
+            case FfbSetConstant c when _slots.TryGetValue(c.EffectId, out var slot):
+                slot.Parameters = c;
+                Sync(slot);
+                break;
+
+            case FfbSetRamp c when _slots.TryGetValue(c.EffectId, out var slot):
+                slot.Parameters = c;
+                Sync(slot);
+                break;
+
+            case FfbSetPeriodic c when _slots.TryGetValue(c.EffectId, out var slot):
+                slot.Parameters = c;
+                Sync(slot);
+                break;
+
+            case FfbSetCondition { IsY: false } c when _slots.TryGetValue(c.EffectId, out var slot):
+                slot.Parameters = c;
+                Sync(slot);
+                break;
+
+            case FfbSetEnvelope c when _slots.TryGetValue(c.EffectId, out var slot):
+                slot.Envelope = c;
+                Sync(slot);
+                break;
+
+            case FfbOperate c when _slots.TryGetValue(c.EffectId, out var slot):
+                Sync(slot);
+                var loops = c.LoopCount is <= 0 or > 255 ? (byte)255 : (byte)c.LoopCount;
+                _device.Send(PidReports.Operate(slot.Block, c.Operation, loops));
+                break;
+
+            case FfbFreeEffect c:
+                Free(c.EffectId);
+                break;
+
+            case FfbControl { Control: FfbDeviceControl.StopAll or FfbDeviceControl.Reset }:
+                foreach (var slot in _slots.Values)
                 {
-                    ReleaseLocked(existing);
+                    _device.Send(PidReports.Operate(slot.Block, FfbEffectOperation.Stop, 0));
                 }
 
-                _slots[create.EffectId] = new EffectSlot(create.EffectId, create.Type);
-                UpdateCenteringLocked();
                 break;
 
-            case FfbSetEffect set:
-            {
-                var slot = GetOrCreate(set.EffectId, set.Type);
-                if (set.Type != FfbEffectType.None && set.Type != slot.Type)
-                {
-                    ChangeTypeLocked(slot, set.Type);
-                }
-
-                slot.Report = set;
-                SyncLocked(slot);
-                break;
-            }
-
-            case FfbSetConstant constant:
-            {
-                var slot = GetOrCreate(constant.EffectId, FfbEffectType.Constant);
-                slot.ConstantMagnitude = constant.Magnitude;
-                slot.Ramp = null;
-                SyncLocked(slot);
-                break;
-            }
-
-            case FfbSetRamp ramp:
-            {
-                var slot = GetOrCreate(ramp.EffectId, FfbEffectType.Ramp);
-                slot.Ramp = (ramp.Start, ramp.End);
-                SyncLocked(slot);
-                break;
-            }
-
-            case FfbSetPeriodic periodic:
-            {
-                var slot = GetOrCreate(periodic.EffectId, FfbEffectType.Sine);
-                slot.Periodic = periodic;
-                SyncLocked(slot);
-                break;
-            }
-
-            case FfbSetCondition condition:
-            {
-                var slot = GetOrCreate(condition.EffectId, FfbEffectType.Spring);
-                if (condition.IsY)
-                {
-                    slot.ConditionY = condition;
-                }
-                else
-                {
-                    slot.ConditionX = condition;
-                }
-
-                SyncLocked(slot);
-                break;
-            }
-
-            case FfbSetEnvelope envelope:
-            {
-                var slot = GetOrCreate(envelope.EffectId, FfbEffectType.Constant);
-                slot.Envelope = envelope;
-                SyncLocked(slot);
-                break;
-            }
-
-            case FfbOperate operate:
-                OperateLocked(operate);
-                break;
-
-            case FfbFreeEffect free:
-                if (_slots.Remove(free.EffectId, out var freed))
-                {
-                    ReleaseLocked(freed);
-                }
-
-                UpdateCenteringLocked();
-                break;
-
-            case FfbControl control:
-                ControlLocked(control.Control);
-                break;
-
-            case FfbSetDeviceGain gain:
-                _deviceGain = gain.Gain;
-                UpdateGainLocked();
+            case FfbSetDeviceGain c:
+                _gameGain = c.Gain / 255.0;
+                SyncAll();
                 break;
         }
     }
 
-    private void OperateLocked(FfbOperate operate)
+    private void Create(int id, FfbEffectType type)
     {
-        if (!_slots.TryGetValue(operate.EffectId, out var slot))
+        if (!_ready)
         {
-            return;
+            _device.Send(PidReports.Control(FfbDeviceControl.EnableActuators));
+            _device.Send(PidReports.DeviceGain(255));
+            _ready = true;
         }
 
-        switch (operate.Operation)
+        if (_device.CreateEffect(type) is { } block)
         {
-            case FfbEffectOperation.Stop:
-                slot.WantsToPlay = false;
-                if (slot.Playing && slot.Channel is { } channel)
-                {
-                    _target.Send(IForceProtocol.Stop(channel));
-                }
-
-                slot.Playing = false;
-                break;
-
-            case FfbEffectOperation.StartSolo:
-                foreach (var other in _slots.Values.Where(s => s != slot && s.Playing))
-                {
-                    OperateLocked(new FfbOperate(other.Id, FfbEffectOperation.Stop, 0));
-                }
-
-                goto case FfbEffectOperation.Start;
-
-            case FfbEffectOperation.Start:
-                // Sync starts an effect that is not playing yet; a running one is restarted.
-                var wasPlaying = slot.Playing;
-                slot.WantsToPlay = true;
-                slot.LoopCount = operate.LoopCount;
-                SyncLocked(slot);
-                if (wasPlaying && slot.IsUploaded)
-                {
-                    StartLocked(slot);
-                }
-
-                break;
+            _slots[id] = new Slot(block, type);
+        }
+        else
+        {
+            _log($"Kein Platz mehr im Lenkrad für Effekt {type}.");
         }
     }
 
-    private void ControlLocked(FfbDeviceControl control)
+    private void Free(int id)
     {
-        switch (control)
+        if (_slots.Remove(id, out var slot))
         {
-            case FfbDeviceControl.EnableActuators:
-            case FfbDeviceControl.Continue:
-                _target.Send(IForceProtocol.EffectState(IForceProtocol.StateEnable));
-                break;
-
-            case FfbDeviceControl.DisableActuators:
-                StopAllLocked();
-                _target.Send(IForceProtocol.EffectState(IForceProtocol.StateStopAll));
-                break;
-
-            case FfbDeviceControl.StopAll:
-                StopAllLocked();
-                break;
-
-            case FfbDeviceControl.Pause:
-                _target.Send(IForceProtocol.EffectState(
-                    IForceProtocol.StateEnable | IForceProtocol.StatePause));
-                break;
-
-            case FfbDeviceControl.Reset:
-                StopAllLocked();
-                foreach (var slot in _slots.Values.Where(s => s.Id > 0).ToList())
-                {
-                    _slots.Remove(slot.Id);
-                    ReleaseLocked(slot);
-                }
-
-                _target.Send(IForceProtocol.EffectState(IForceProtocol.StateEnable));
-                UpdateCenteringLocked();
-                break;
+            _device.Send(PidReports.Operate(slot.Block, FfbEffectOperation.Stop, 0));
+            _device.Send(PidReports.FreeBlock(slot.Block));
         }
     }
 
-    private void StopAllLocked()
+    private void SyncAll()
     {
-        foreach (var slot in _slots.Values.Where(s => s.Playing))
+        foreach (var slot in _slots.Values)
         {
-            OperateLocked(new FfbOperate(slot.Id, FfbEffectOperation.Stop, 0));
+            Sync(slot);
         }
     }
 
-    private EffectSlot GetOrCreate(int id, FfbEffectType fallbackType)
+    /// <summary>Sends whatever changed since the last time.</summary>
+    private void Sync(Slot slot)
     {
-        if (!_slots.TryGetValue(id, out var slot))
+        var block = slot.Block;
+        var direction = (slot.Effect?.DirectionX ?? 1) * (_settings.InvertForces ? -1 : 1);
+
+        // On this wheel a positive force pushes left; commands mean right with a positive value.
+        int Force(int value) => (int)Math.Round(-value * direction);
+
+        switch (slot.Parameters)
         {
-            slot = new EffectSlot(id, fallbackType);
-            _slots[id] = slot;
-            UpdateCenteringLocked();
-        }
-
-        return slot;
-    }
-
-    private void ChangeTypeLocked(EffectSlot slot, FfbEffectType type)
-    {
-        if (Classify(slot.Type) != Classify(type))
-        {
-            FreeModifiersLocked(slot);
-        }
-
-        slot.Type = type;
-        slot.SentCore = null;
-    }
-
-    private void SyncLocked(EffectSlot slot)
-    {
-        if (slot.Report is not { } report)
-        {
-            // DirectInput sends the general effect report together with the parameters;
-            // until it arrives we do not know duration, gain and direction yet.
-            return;
-        }
-
-        var kind = Classify(slot.Type);
-        if (kind == EffectKind.Unsupported)
-        {
-            if (!slot.WarnedUnsupported)
-            {
-                _log($"Effekttyp {slot.Type} wird vom Lenkrad nicht unterstützt und ignoriert.");
-                slot.WarnedUnsupported = true;
-            }
-
-            return;
-        }
-
-        if (slot.Channel is null)
-        {
-            slot.Channel = _target.AllocateChannel();
-            if (slot.Channel is null)
-            {
-                _log("Alle Effektkanäle des Lenkrads sind belegt, Effekt wird ignoriert.");
-                return;
-            }
-        }
-
-        if (!AllocateModifiersLocked(slot, kind))
-        {
-            _log("Effektspeicher des Lenkrads ist voll, Effekt wird ignoriert.");
-            return;
-        }
-
-        var channel = slot.Channel.Value;
-        var mod1 = slot.Modifier1!.Value;
-        var mod2 = slot.Modifier2!.Value;
-        var gain = report.Gain / 255.0;
-        var direction = report.DirectionX * (_settings.InvertForces ? -1 : 1);
-
-        IForcePacket modifier1;
-        IForcePacket modifier2;
-        IForceWaveform waveform;
-        byte axes;
-        byte directionByte;
-
-        switch (kind)
-        {
-            case EffectKind.Constant:
-            {
-                var magnitude = slot.Ramp is { } ramp
-                    ? (ramp.Start + ramp.End) / 2.0 // the wheel has no ramp; use the average force
-                    : slot.ConstantMagnitude;
-                modifier1 = IForceProtocol.Magnitude(mod1, ToSByte(magnitude / 10000.0 * gain * direction));
-                modifier2 = BuildEnvelope(mod2, slot.Envelope, gain);
-                waveform = IForceWaveform.Constant;
-                axes = IForceProtocol.AxesDirectional;
-                directionByte = _settings.DirectionByte;
+            case FfbSetConstant p:
+                Send(slot, PidReports.Constant(block, Force(p.Magnitude)));
                 break;
-            }
 
-            case EffectKind.Periodic:
-            {
-                var p = slot.Periodic ?? new FfbSetPeriodic(slot.Id, 0, 0, 0, 100);
-                modifier1 = IForceProtocol.Period(
-                    mod1,
-                    ToSByte(p.Magnitude / 10000.0 * gain * direction),
-                    ToSByte(p.Offset / 10000.0 * gain * direction),
-                    (byte)((int)Math.Round(p.PhaseHundredthsDeg / 36000.0 * 256) & 0xFF),
-                    (ushort)Math.Clamp(p.PeriodMs, 1, ushort.MaxValue));
-                modifier2 = BuildEnvelope(mod2, slot.Envelope, gain);
-                waveform = slot.Type switch
-                {
-                    FfbEffectType.Square => IForceWaveform.Square,
-                    FfbEffectType.Triangle => IForceWaveform.Triangle,
-                    FfbEffectType.SawtoothUp => IForceWaveform.SawtoothUp,
-                    FfbEffectType.SawtoothDown => IForceWaveform.SawtoothDown,
-                    _ => IForceWaveform.Sine,
-                };
-                axes = IForceProtocol.AxesDirectional;
-                directionByte = _settings.DirectionByte;
+            case FfbSetRamp p:
+                Send(slot, PidReports.Ramp(block, Force(p.Start), Force(p.End)));
                 break;
-            }
 
-            default: // Condition
-            {
+            case FfbSetPeriodic p:
+                Send(slot, PidReports.Periodic(
+                    block, (int)Math.Abs(p.Magnitude * direction), Force(p.Offset), p.PhaseHundredthsDeg, p.PeriodMs));
+                break;
+
+            case FfbSetCondition p:
                 var scale = slot.Type == FfbEffectType.Spring ? _settings.SpringScale : _settings.DamperScale;
-                modifier1 = BuildCondition(mod1, slot.ConditionX, gain * scale);
-                modifier2 = BuildCondition(mod2, slot.ConditionY, gain * scale);
-                waveform = slot.Type == FfbEffectType.Spring ? IForceWaveform.Spring : IForceWaveform.Damper;
-                axes = IForceProtocol.AxesXAndY;
-                directionByte = 0;
+                Send(slot, PidReports.Condition(
+                    block,
+                    p.CenterOffset,
+                    (int)Math.Round(p.PositiveCoefficient * scale),
+                    (int)Math.Round(p.NegativeCoefficient * scale),
+                    p.PositiveSaturation,
+                    p.NegativeSaturation,
+                    p.DeadBand));
                 break;
-            }
         }
 
-        SendIfChanged(modifier1, ref slot.SentModifier1);
-        SendIfChanged(modifier2, ref slot.SentModifier2);
-
-        var core = IForceProtocol.Effect(
-            channel,
-            waveform,
-            axes,
-            report.DurationMs is { } duration
-                ? (ushort)Math.Clamp(duration, 1, ushort.MaxValue)
-                : IForceProtocol.InfiniteDuration,
-            directionByte,
-            0,
-            mod1,
-            mod2,
-            (ushort)Math.Clamp(report.StartDelayMs, 0, ushort.MaxValue));
-
-        if (SendIfChanged(core, ref slot.SentCore) && slot.Playing)
+        if (slot.Envelope is { } e)
         {
-            // Rewriting the core of a running effect may stop it on the device.
-            StartLocked(slot);
+            Send(slot, PidReports.Envelope(block, e.AttackLevel, e.FadeLevel, e.AttackTimeMs, e.FadeTimeMs));
         }
 
-        slot.IsUploaded = true;
-
-        if (slot.WantsToPlay && !slot.Playing)
+        if (slot.Effect is { } effect)
         {
-            StartLocked(slot);
+            var gain = effect.Gain * Math.Clamp(_settings.Strength, 0, 1) * _gameGain;
+            Send(slot, PidReports.SetEffect(block, slot.Type, effect.DurationMs, (byte)Math.Round(gain)));
         }
     }
 
-    private void StartLocked(EffectSlot slot)
+    private void Send(Slot slot, byte[] report)
     {
-        if (slot.Channel is not { } channel)
+        if (slot.Sent.TryGetValue(report[0], out var last) && last.AsSpan().SequenceEqual(report))
         {
             return;
         }
 
-        var loops = slot.LoopCount is <= 1 or >= 255 ? (byte)1 : (byte)slot.LoopCount;
-        _target.Send(IForceProtocol.StartRepeated(channel, loops));
-        slot.Playing = true;
-        slot.WantsToPlay = true;
+        _device.Send(report);
+        slot.Sent[report[0]] = report;
     }
 
-    private bool AllocateModifiersLocked(EffectSlot slot, EffectKind kind)
+    private sealed class Slot(byte block, FfbEffectType type)
     {
-        if (slot.Modifier1 is not null && slot.Modifier2 is not null)
-        {
-            return true;
-        }
+        public byte Block { get; } = block;
 
-        var (size1, size2) = kind switch
-        {
-            EffectKind.Constant => (IForceProtocol.MagnitudeBlockSize, IForceProtocol.EnvelopeBlockSize),
-            EffectKind.Periodic => (IForceProtocol.PeriodBlockSize, IForceProtocol.EnvelopeBlockSize),
-            _ => (IForceProtocol.ConditionBlockSize, IForceProtocol.ConditionBlockSize),
-        };
+        public FfbEffectType Type { get; } = type;
 
-        slot.Modifier1 ??= _target.Memory.Allocate(size1);
-        slot.Modifier2 ??= _target.Memory.Allocate(size2);
-        if (slot.Modifier1 is null || slot.Modifier2 is null)
-        {
-            FreeModifiersLocked(slot);
-            return false;
-        }
+        public FfbSetEffect? Effect { get; set; }
 
-        return true;
-    }
-
-    private void FreeModifiersLocked(EffectSlot slot)
-    {
-        if (slot.Modifier1 is { } m1)
-        {
-            _target.Memory.Free(m1);
-        }
-
-        if (slot.Modifier2 is { } m2)
-        {
-            _target.Memory.Free(m2);
-        }
-
-        slot.Modifier1 = null;
-        slot.Modifier2 = null;
-        slot.SentModifier1 = null;
-        slot.SentModifier2 = null;
-        slot.SentCore = null;
-        slot.IsUploaded = false;
-    }
-
-    private void ReleaseLocked(EffectSlot slot)
-    {
-        if (slot.Channel is { } channel)
-        {
-            if (slot.Playing)
-            {
-                _target.Send(IForceProtocol.Stop(channel));
-            }
-
-            _target.FreeChannel(channel);
-        }
-
-        FreeModifiersLocked(slot);
-        slot.Channel = null;
-        slot.Playing = false;
-    }
-
-    private void UpdateGainLocked()
-    {
-        var gain = (byte)Math.Round(
-            _deviceGain / 255.0 * Math.Clamp(_settings.Strength, 0, 1) * IForceProtocol.MaxGain);
-        if (gain != _sentGain)
-        {
-            _target.Send(IForceProtocol.Gain(gain));
-            _sentGain = gain;
-        }
-    }
-
-    private void UpdateCenteringLocked()
-    {
-        var gameActive = _slots.Keys.Any(id => id > 0);
-        var percent = gameActive ? _settings.GameCenteringPercent : _settings.IdleCenteringPercent;
-        if (percent != _sentCentering)
-        {
-            foreach (var packet in IForceProtocol.AutoCenter(percent))
-            {
-                _target.Send(packet);
-            }
-
-            _sentCentering = percent;
-        }
-    }
-
-    private bool SendIfChanged(IForcePacket packet, ref IForcePacket? lastSent)
-    {
-        if (packet.Equals(lastSent))
-        {
-            return false;
-        }
-
-        _target.Send(packet);
-        lastSent = packet;
-        return true;
-    }
-
-    private static IForcePacket BuildEnvelope(ushort address, FfbSetEnvelope? envelope, double gain)
-    {
-        if (envelope is null)
-        {
-            return IForceProtocol.Envelope(address, 0, 0, 0, 0);
-        }
-
-        return IForceProtocol.Envelope(
-            address,
-            (ushort)Math.Clamp(envelope.AttackTimeMs, 0, ushort.MaxValue),
-            ToSByte(envelope.AttackLevel / 10000.0 * gain),
-            (ushort)Math.Clamp(envelope.FadeTimeMs, 0, ushort.MaxValue),
-            ToSByte(envelope.FadeLevel / 10000.0 * gain));
-    }
-
-    private static IForcePacket BuildCondition(ushort address, FfbSetCondition? c, double gain)
-    {
-        if (c is null)
-        {
-            return IForceProtocol.Condition(address, 0, 0, 0, 0, 0, 0);
-        }
-
-        return IForceProtocol.Condition(
-            address,
-            (sbyte)Math.Clamp(Math.Round(c.PositiveCoefficient / 100.0 * gain), -100, 100),
-            (sbyte)Math.Clamp(Math.Round(c.NegativeCoefficient / 100.0 * gain), -100, 100),
-            (short)Math.Clamp(Math.Round(c.CenterOffset / 20.0), -500, 500),
-            (ushort)Math.Clamp(Math.Round(c.DeadBand / 10.0), 0, 1000),
-            (byte)Math.Clamp(Math.Round(c.PositiveSaturation / 100.0), 0, 100),
-            (byte)Math.Clamp(Math.Round(c.NegativeSaturation / 100.0), 0, 100));
-    }
-
-    /// <summary>Maps -1 .. 1 to a signed byte, avoiding 0x80.</summary>
-    internal static sbyte ToSByte(double value) =>
-        (sbyte)Math.Clamp(Math.Round(value * 127), -127, 127);
-
-    private static EffectKind Classify(FfbEffectType type) => type switch
-    {
-        FfbEffectType.Constant or FfbEffectType.Ramp => EffectKind.Constant,
-        FfbEffectType.Square or FfbEffectType.Sine or FfbEffectType.Triangle
-            or FfbEffectType.SawtoothUp or FfbEffectType.SawtoothDown => EffectKind.Periodic,
-        FfbEffectType.Spring or FfbEffectType.Damper or FfbEffectType.Inertia
-            or FfbEffectType.Friction => EffectKind.Condition,
-        _ => EffectKind.Unsupported,
-    };
-
-    private enum EffectKind
-    {
-        Unsupported,
-        Constant,
-        Periodic,
-        Condition,
-    }
-
-    private sealed class EffectSlot(int id, FfbEffectType type)
-    {
-        public IForcePacket? SentModifier1;
-        public IForcePacket? SentModifier2;
-        public IForcePacket? SentCore;
-
-        public int Id { get; } = id;
-
-        public FfbEffectType Type { get; set; } = type;
-
-        public FfbSetEffect? Report { get; set; }
-
-        public int ConstantMagnitude { get; set; }
-
-        public (int Start, int End)? Ramp { get; set; }
-
-        public FfbSetPeriodic? Periodic { get; set; }
-
-        public FfbSetCondition? ConditionX { get; set; }
-
-        public FfbSetCondition? ConditionY { get; set; }
+        /// <summary>The type-specific parameters (constant, ramp, periodic or condition).</summary>
+        public FfbCommand? Parameters { get; set; }
 
         public FfbSetEnvelope? Envelope { get; set; }
 
-        public byte? Channel { get; set; }
-
-        public ushort? Modifier1 { get; set; }
-
-        public ushort? Modifier2 { get; set; }
-
-        public bool IsUploaded { get; set; }
-
-        public bool Playing { get; set; }
-
-        public bool WantsToPlay { get; set; }
-
-        public int LoopCount { get; set; } = 1;
-
-        public bool WarnedUnsupported { get; set; }
+        /// <summary>Last report sent per report id.</summary>
+        public Dictionary<byte, byte[]> Sent { get; } = [];
     }
 }

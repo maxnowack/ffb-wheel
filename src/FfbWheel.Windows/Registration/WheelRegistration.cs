@@ -1,25 +1,24 @@
 using System.Diagnostics;
 using Microsoft.Win32;
 
-namespace FfbWheel.Windows.VJoy;
+namespace FfbWheel.Windows.Registration;
 
 /// <summary>
-/// Makes DirectInput report the vJoy device as a driving wheel (DI8DEVTYPE_DRIVING) instead
+/// Makes DirectInput report the FR-TEC wheel as a driving wheel (DI8DEVTYPE_DRIVING) instead
 /// of a joystick. Some games, e.g. NFS Heat, only send force feedback to devices of that type.
 ///
 /// DirectInput reads the device class from the legacy "OEMData" value
 /// (JOYREGHWSETTINGS: flags, button count) under the joystick OEM key of the device.
 /// The flag JOY_HWS_ISCARCTRL marks a car controller. "OEMName" changes the name games show.
 /// </summary>
-public static class VJoyWheelRegistration
+public static class WheelRegistration
 {
-    /// <summary>vJoy uses one USB ID for all its devices.</summary>
-    public const string VJoyHardwareKey = @"VID_1234&PID_BEAD";
+    public const string HardwareKey = @"VID_11FF&PID_FF47";
 
-    public const string DisplayName = "FFB Racing Wheel";
+    public const string DisplayName = "FR-TEC FR-Force Racing Wheel";
 
     private const string OemPath =
-        @"System\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM\" + VJoyHardwareKey;
+        @"System\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM\" + HardwareKey;
 
     private const uint JoyHwsIsCarCtrl = 0x40;
 
@@ -31,7 +30,7 @@ public static class VJoyWheelRegistration
         return data;
     }
 
-    /// <summary>Whether the current user's entry marks vJoy as a wheel.</summary>
+    /// <summary>Whether the current user's entry marks the device as a wheel.</summary>
     public static bool IsRegistered(RegistryKey root)
     {
         using var key = root.OpenSubKey(OemPath);
@@ -41,8 +40,8 @@ public static class VJoyWheelRegistration
 
     /// <summary>
     /// Writes the entry for the current user (no admin rights needed).
-    /// Returns true if something changed, which takes effect after re-plugging vJoy
-    /// (disable/enable the device in "Configure vJoy") or a restart.
+    /// Returns true if something changed, which takes effect after plugging the
+    /// wheel in again or a restart.
     /// </summary>
     public static bool RegisterForCurrentUser(int buttonCount)
     {
@@ -68,7 +67,7 @@ public static class VJoyWheelRegistration
 
     /// <summary>
     /// Writes the same entry machine-wide (HKLM), where older games look. Asks for admin rights
-    /// via a UAC prompt; only the two values are added, vJoy's own entries stay untouched.
+    /// via a UAC prompt; only these two values are added.
     /// </summary>
     public static bool RegisterForMachine(int buttonCount)
     {

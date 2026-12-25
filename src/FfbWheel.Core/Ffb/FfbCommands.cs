@@ -37,7 +37,7 @@ public enum FfbDeviceControl
 
 /// <summary>
 /// Force feedback commands in DirectInput terms, independent of where they come from
-/// (vJoy, Xbox rumble, test buttons). Value ranges follow DirectInput: magnitudes
+/// (Logitech bridge, Xbox rumble, test buttons). Value ranges follow DirectInput: magnitudes
 /// -10000 .. 10000, times in milliseconds.
 /// </summary>
 public abstract record FfbCommand;

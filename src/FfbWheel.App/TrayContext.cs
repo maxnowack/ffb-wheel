@@ -1,9 +1,9 @@
 using FfbWheel.Config;
 using FfbWheel.Output;
-using FfbWheel.Usb;
+using FfbWheel.Wheel;
 using FfbWheel.Windows.ViGEm;
 using FfbWheel.Windows.Logi;
-using FfbWheel.Windows.VJoy;
+using FfbWheel.Windows.Registration;
 
 namespace FfbWheel.App;
 
@@ -32,14 +32,13 @@ internal sealed class TrayContext : ApplicationContext
 
         var controllers = new List<IVirtualController>
         {
-            new VJoyController(() => _config.Output.VJoyDeviceId, () => _config.Output.RegisterVJoyAsWheel, _log.Add),
             new Xbox360Controller(() => _config.Output),
             new LogitechBridgeController(() => _config.Output.LogitechButtonMap, _log.Add),
         };
 
         _service = new WheelService(
             _config,
-            config => LibUsbTransport.TryOpen(config.VendorId, config.ProductId),
+            config => HidWheelTransport.TryOpen(config.VendorId, config.ProductId),
             controllers);
         _service.Log += _log.Add;
         _service.StateChanged += state => _ui.Post(_ => OnStateChanged(state), null);
@@ -67,6 +66,7 @@ internal sealed class TrayContext : ApplicationContext
             SaveNow();
         };
 
+        ApplyRegistration();
         _service.Start();
 
         if (!startHidden)
@@ -87,6 +87,7 @@ internal sealed class TrayContext : ApplicationContext
         var autostartChanged = config.StartWithWindows != _config.StartWithWindows;
         _config = config;
         _service.ApplyConfig(config);
+        ApplyRegistration();
         if (autostartChanged)
         {
             try
@@ -111,6 +112,26 @@ internal sealed class TrayContext : ApplicationContext
         _window?.Close();
         _tray.Dispose();
         base.ExitThreadCore();
+    }
+
+    /// <summary>Lists the wheel as a driving wheel in DirectInput (or stops doing so).</summary>
+    private void ApplyRegistration()
+    {
+        try
+        {
+            if (!_config.Output.RegisterAsWheel)
+            {
+                WheelRegistration.UnregisterForCurrentUser();
+            }
+            else if (WheelRegistration.RegisterForCurrentUser(24))
+            {
+                _log.Add("Als Lenkrad angemeldet. Wirksam nach erneutem Anstecken oder einem Neustart.");
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        {
+            _log.Add($"Anmeldung als Lenkrad fehlgeschlagen: {ex.Message}");
+        }
     }
 
     private void ScheduleSave()

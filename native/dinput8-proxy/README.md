@@ -6,14 +6,14 @@ loaded. Placed next to the game's `.exe` as `dinput8.dll`, it:
 
 - loads the real `dinput8.dll` from the system folder (or `dinput8.dll.ffbwheel-original`
   next to it, if the game folder already had one, e.g. from a mod) and forwards everything;
-- shows the first vJoy device (VID 1234, PID BEAD) as a Logitech G29: product GUID,
+- shows the FR-TEC FR-Force wheel (VID 11FF, PID FF47) as a Logitech G29: product GUID,
   `DIPROP_VIDPID`, names, device path and the "driving" device type, also when the game
   enumerates wheels only;
 - while `FfbWheel.exe` runs, fills that device's axes, POVs and buttons from the tool's shared
   memory (`../logi-bridge/logi_bridge_layout.h`), which already holds them in G29 layout,
   fitted to the game's data format (`SetDataFormat`) and axis ranges (`DIPROP_RANGE`);
   buffered input (`GetDeviceData`) is generated from the same values;
-- passes force feedback effects to vJoy unchanged; `FfbWheel.exe` turns them into forces.
+- passes force feedback effects to the wheel unchanged; it plays them itself.
 
 Files:
 
@@ -30,7 +30,7 @@ Settings (optional) in `ffbwheel-dinput8.ini` next to the DLL:
 [dinput8]
 Enabled=1     ; 0 = pass everything through unchanged
 Model=G29     ; G29, G27, DFGT or G920
-ToolInput=1   ; 0 = keep vJoy's own axes and buttons
+ToolInput=1   ; 0 = keep the wheel's own axes and buttons
 ```
 
 What happens is logged to `%LOCALAPPDATA%\FfbWheel\dinput8-proxy.log`.

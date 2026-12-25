@@ -5,23 +5,20 @@ using FfbWheel.Input;
 
 namespace FfbWheel.Config;
 
-/// <summary>Which virtual controller(s) games see.</summary>
+/// <summary>How games see the wheel.</summary>
 public enum OutputMode
 {
     /// <summary>
-    /// vJoy: a DirectInput wheel with force feedback. For games that support
-    /// arbitrary wheels.
+    /// Games use the wheel itself, with real force feedback through DirectInput. The tool only helps
+    /// games that insist on a Logitech wheel.
     /// </summary>
-    VJoy,
+    Native,
 
     /// <summary>
-    /// Xbox 360 controller (ViGEmBus). For games that only support gamepads.
+    /// Additional Xbox 360 controller (ViGEmBus). For games that only support gamepads.
     /// No real force feedback, but rumble is played on the wheel.
     /// </summary>
     Xbox360,
-
-    /// <summary>Both at the same time (games may then see two controllers).</summary>
-    Both,
 }
 
 /// <summary>Xbox 360 controller buttons, for mapping.</summary>
@@ -47,16 +44,13 @@ public enum XboxButton
 
 public sealed record OutputSettings
 {
-    public OutputMode Mode { get; init; } = OutputMode.VJoy;
-
-    /// <summary>vJoy device number (1 .. 16), configured with "Configure vJoy".</summary>
-    public uint VJoyDeviceId { get; init; } = 1;
+    public OutputMode Mode { get; init; } = OutputMode.Native;
 
     /// <summary>
-    /// List vJoy as a driving wheel in DirectInput instead of a joystick. Games such as
-    /// NFS Heat only send force feedback to wheels.
+    /// List the wheel as a driving wheel in DirectInput even if Windows treats it as a joystick.
+    /// Games such as NFS Heat only send force feedback to wheels.
     /// </summary>
-    public bool RegisterVJoyAsWheel { get; init; } = true;
+    public bool RegisterAsWheel { get; init; } = true;
 
     /// <summary>
     /// Offer the wheel to games that use the Logitech Steering Wheel SDK (see native/logi-bridge),
@@ -65,30 +59,33 @@ public sealed record OutputSettings
     public bool LogitechBridge { get; init; } = true;
 
     /// <summary>
+    /// The wheel's buttons in order: X/A, circle/B, square/X, triangle/Y, L1, R1, L2, R2, share,
+    /// options, L3, R3, home. L1 and R1 stand in for the shift paddles, which this wheel lacks.
     /// Output button (index) to Logitech SDK button number (G29 layout:
     /// 0 Cross, 1 Square, 2 Circle, 3 Triangle, 4 right paddle, 5 left paddle, 6 R2, 7 L2,
     /// 8 Share, 9 Options, 10 R3, 11 L3, 24 PS). -1 = not used.
     /// </summary>
-    public int[] LogitechButtonMap { get; init; } = [5, 4, 0, 2, 1, 3, 8, 9, 11, 10, 24, -1];
+    public int[] LogitechButtonMap { get; init; } = [0, 2, 1, 3, 5, 4, 7, 6, 8, 9, 11, 10, 24];
 
     /// <summary>
-    /// Output button (index) to Xbox button. The wheel's first two buttons are
-    /// usually the shift paddles.
+    /// Output button (index) to Xbox button, wheel buttons in the same order as above. L2 and R2 are
+    /// not used because the pedals already move the Xbox triggers.
     /// </summary>
     public XboxButton[] XboxButtonMap { get; init; } =
     [
-        XboxButton.LeftShoulder,
-        XboxButton.RightShoulder,
         XboxButton.A,
         XboxButton.B,
         XboxButton.X,
         XboxButton.Y,
+        XboxButton.LeftShoulder,
+        XboxButton.RightShoulder,
+        XboxButton.None,
+        XboxButton.None,
         XboxButton.Back,
         XboxButton.Start,
         XboxButton.LeftThumb,
         XboxButton.RightThumb,
         XboxButton.Guide,
-        XboxButton.None,
     ];
 
     /// <summary>Hat switch acts as the D-pad.</summary>
@@ -103,9 +100,9 @@ public sealed record AppConfig
 
     public OutputSettings Output { get; init; } = new();
 
-    public ushort VendorId { get; init; } = Usb.LibUsbTransport.DefaultVendorId;
+    public ushort VendorId { get; init; } = Wheel.HidWheelTransport.DefaultVendorId;
 
-    public ushort ProductId { get; init; } = Usb.LibUsbTransport.DefaultProductId;
+    public ushort ProductId { get; init; } = Wheel.HidWheelTransport.DefaultProductId;
 
     /// <summary>Start the tool together with Windows.</summary>
     public bool StartWithWindows { get; init; }

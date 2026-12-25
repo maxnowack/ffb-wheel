@@ -4,21 +4,20 @@
  *
  * Put into the game folder as dinput8.dll, it loads the real dinput8.dll from the system folder
  * (or a dinput8.dll the game folder already had, kept as dinput8.dll.ffbwheel-original) and
- * forwards everything. Only the vJoy device is changed on the way:
+ * forwards everything. Only the FR-TEC FR-Force wheel is changed on the way:
  *
  *   - it is announced as a Logitech wheel (G29 by default): product GUID, VID/PID, names,
  *     device type "driving", device path;
  *   - while FfbWheel.exe runs, its axes, POV and buttons are read from FfbWheel.exe's shared
  *     memory, which already holds them in Logitech G29 layout, and fitted into the data
  *     format and ranges the game asked for;
- *   - force feedback effects go to the vJoy device unchanged; FfbWheel.exe already turns
- *     vJoy's effects into forces on the real wheel.
+ *   - force feedback effects go to the wheel unchanged; it plays them itself.
  *
  * Optional settings in ffbwheel-dinput8.ini next to the DLL:
  *   [dinput8]
  *   Enabled=1        0 passes everything through unchanged
  *   Model=G29        G29, G27, DFGT or G920
- *   ToolInput=1      0 keeps vJoy's own axes and buttons
+ *   ToolInput=1      0 keeps the wheel's own axes and buttons
  *
  * What happened is written to %LOCALAPPDATA%\FfbWheel\dinput8-proxy.log.
  */
@@ -56,7 +55,7 @@ const Model kModels[] = {
     {L"G920", 0xC262, L"Logitech G920 Driving Force Racing Wheel"},
 };
 
-const DWORD kVJoyProductData1 = 0xBEAD1234; /* MAKELONG(VID 0x1234, PID 0xBEAD) */
+const DWORD kWheelProductData1 = 0xFF4711FF; /* MAKELONG(VID 0x11FF, PID 0xFF47): FR-TEC FR-Force */
 const DWORD kDevType = DI8DEVTYPE_DRIVING | (DI8DEVTYPEDRIVING_DUALPEDALS << 8) | DIDEVTYPE_HID;
 
 struct Config {
@@ -195,16 +194,16 @@ GUID product_guid()
     return g;
 }
 
-bool is_vjoy(const GUID &product)
+bool is_wheel(const GUID &product)
 {
     static const BYTE pidvid[] = {'P', 'I', 'D', 'V', 'I', 'D'};
-    return product.Data1 == kVJoyProductData1 && memcmp(product.Data4 + 2, pidvid, 6) == 0;
+    return product.Data1 == kWheelProductData1 && memcmp(product.Data4 + 2, pidvid, 6) == 0;
 }
 
-/* The first vJoy device the game sees becomes the Logitech wheel; further ones stay vJoy. */
+/* The first matching device the game sees becomes the Logitech wheel. */
 bool claim(const GUID &instance, const GUID &product)
 {
-    if (!g_config.enabled || !is_vjoy(product)) {
+    if (!g_config.enabled || !is_wheel(product)) {
         return false;
     }
 
@@ -212,7 +211,7 @@ bool claim(const GUID &instance, const GUID &product)
     if (!g_have_disguised) {
         g_have_disguised = true;
         g_disguised = instance;
-        log_line("vJoy device is shown to the game as %ls", g_config.model->name);
+        log_line("FR-TEC wheel is shown to the game as %ls", g_config.model->name);
     }
     bool mine = IsEqualGUID(g_disguised, instance) != 0;
     LeaveCriticalSection(&g_lock);
@@ -257,7 +256,7 @@ private:
             if (!map_) {
                 if (!reported_) {
                     reported_ = true;
-                    log_line("FfbWheel.exe not running: vJoy's own axes and buttons are used");
+                    log_line("FfbWheel.exe not running: the wheel's own axes and buttons are used");
                 }
                 return false;
             }
@@ -279,7 +278,7 @@ private:
         live = live && now - heartbeat_seen_ < 1500;
         if (live != was_live_) {
             was_live_ = live;
-            log_line(live ? "reading the wheel from FfbWheel.exe" : "FfbWheel.exe stopped: vJoy's own values are used");
+            log_line(live ? "reading the wheel from FfbWheel.exe" : "FfbWheel.exe stopped: the wheel's own values are used");
         }
         if (!live) {
             return false;
@@ -369,13 +368,13 @@ template <bool Wide> void disguise(typename Api<Wide>::DeviceInstance *instance)
     }
 }
 
-/* Replaces "vid_1234&pid_bead" in a device path, so even the path looks like the Logitech wheel. */
+/* Replaces "vid_11ff&pid_ff47" in a device path, so even the path looks like the Logitech wheel. */
 void disguise_path(WCHAR *path)
 {
-    static const WCHAR vjoy[] = L"vid_1234&pid_bead";
-    size_t length = wcslen(vjoy);
+    static const WCHAR wheel[] = L"vid_11ff&pid_ff47";
+    size_t length = wcslen(wheel);
     for (WCHAR *p = path; *p; p++) {
-        if (_wcsnicmp(p, vjoy, length) == 0) {
+        if (_wcsnicmp(p, wheel, length) == 0) {
             WCHAR replacement[24];
             swprintf(replacement, 24, L"vid_%04x&pid_%04x", kLogitechVid, g_config.model->pid);
             memcpy(p, replacement, length * sizeof(WCHAR));
@@ -524,7 +523,7 @@ public:
                 if (axis >= 0) {
                     ranges_[axis] = value;
                     if (FAILED(hr)) {
-                        hr = DI_OK; /* an axis vJoy lacks but the G29 layout fills in */
+                        hr = DI_OK; /* an axis the wheel lacks but the G29 layout fills in */
                     }
                 }
             }
@@ -538,7 +537,7 @@ public:
         HRESULT hr = real_->SetDataFormat(format);
         if (FAILED(hr) && format && format->rgodf && format->dwNumObjs > 0 &&
             format->dwObjSize >= sizeof(DIOBJECTDATAFORMAT)) {
-            /* The game wants an object vJoy lacks (e.g. Rz): let vJoy skip it, the adapter fills it. */
+            /* The game wants an object the wheel lacks: let DirectInput skip it, the adapter fills it. */
             std::vector<DIOBJECTDATAFORMAT> objects(format->rgodf, format->rgodf + format->dwNumObjs);
             for (auto &o : objects) {
                 o.dwType |= DIDFT_OPTIONAL;
@@ -577,7 +576,7 @@ public:
             return real_->GetDeviceData(object_size, data, count, flags);
         }
 
-        /* The adapter reports the changes itself; vJoy's own events would be in its layout. */
+        /* The adapter reports the changes itself; the wheel's own events would be in its layout. */
         DWORD drain = INFINITE;
         real_->GetDeviceData(object_size, nullptr, &drain, 0);
 
@@ -620,7 +619,7 @@ public:
         return real_->Acquire();
     }
 
-    /* Everything else goes straight to vJoy, force feedback included. */
+    /* Everything else goes straight to the wheel, force feedback included. */
     HRESULT STDMETHODCALLTYPE EnumObjects(typename A::EnumObjectsCallback callback, LPVOID ref, DWORD flags) override
     {
         return real_->EnumObjects(callback, ref, flags);
@@ -780,7 +779,7 @@ private:
     }
 };
 
-/* Wraps a device the game got if it is the disguised vJoy device. Returns the device to hand out. */
+/* Wraps a device the game got if it is the disguised wheel. Returns the device to hand out. */
 template <bool Wide> typename Api<Wide>::Device *maybe_wrap(typename Api<Wide>::Device *device)
 {
     typename Api<Wide>::DeviceInstance info = {};
@@ -841,7 +840,7 @@ public:
         if (!callback || !g_config.enabled) {
             return real_->EnumDevices(type, callback, ref, flags);
         }
-        /* A game looking only for wheels would not get vJoy (a joystick): ask for all game
+        /* A game looking only for wheels might not get the wheel (listed as a joystick): ask for all game
            controllers and filter here. */
         EnumContext context = {callback, ref, type == DI8DEVTYPE_DRIVING};
         return real_->EnumDevices(context.wheels_only ? DI8DEVCLASS_GAMECTRL : type, &ProxyInput::enum_devices,

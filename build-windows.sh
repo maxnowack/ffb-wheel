@@ -17,9 +17,8 @@ dotnet publish src/FfbWheel.App -c Release -p:DebugType=none -o artifacts/app
 dotnet publish src/FfbWheel.Cli -c Release -r win-x64 --self-contained \
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o artifacts/cli
 
-cp artifacts/app/FfbWheel.exe artifacts/cli/ffbwheel-cli.exe native/win-x64/libusb-1.0.dll "$out/"
+cp artifacts/app/FfbWheel.exe artifacts/cli/ffbwheel-cli.exe "$out/"
 cp -R artifacts/app/logi-bridge artifacts/app/dinput8-adapter "$out/"
-cp native/win-x64/README.md "$out/libusb-LICENSE-INFO.md"
 cp README.md "$out/README.md"
 rm -rf artifacts/app artifacts/cli
 

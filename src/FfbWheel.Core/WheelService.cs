@@ -1,8 +1,8 @@
 using FfbWheel.Config;
 using FfbWheel.Ffb;
-using FfbWheel.IForce;
 using FfbWheel.Input;
 using FfbWheel.Output;
+using FfbWheel.Wheel;
 
 namespace FfbWheel;
 
@@ -30,22 +30,22 @@ public sealed class WheelService : IDisposable
 {
     private const int TestEffectId = -10;
 
-    private readonly Func<AppConfig, IIForceTransport?> _openTransport;
+    private readonly Func<AppConfig, IWheelTransport?> _openTransport;
     private readonly IReadOnlyList<IVirtualController> _controllers;
     private readonly List<IVirtualController> _connectedControllers = [];
     private readonly Lock _lock = new();
     private readonly InputProcessor _input;
     private AppConfig _config;
-    private IForceDevice? _device;
+    private WheelDevice? _device;
     private FfbEffectManager? _effects;
     private Thread? _connectThread;
     private CancellationTokenSource? _stop;
-    private IForceInputReport? _lastReport;
+    private WheelInputReport? _lastReport;
 
     /// <param name="openTransport">Opens the wheel; returns <c>null</c> if it is not plugged in.</param>
     public WheelService(
         AppConfig config,
-        Func<AppConfig, IIForceTransport?> openTransport,
+        Func<AppConfig, IWheelTransport?> openTransport,
         IEnumerable<IVirtualController> controllers)
     {
         _config = config;
@@ -57,7 +57,7 @@ public sealed class WheelService : IDisposable
 
     public WheelConnectionState State { get; private set; } = WheelConnectionState.Stopped;
 
-    public IForceDeviceInfo? DeviceInfo => _device?.Info;
+    public WheelDeviceInfo? DeviceInfo => _device?.Info;
 
     public string? TransportDescription { get; private set; }
 
@@ -85,8 +85,8 @@ public sealed class WheelService : IDisposable
 
     public event Action<WheelConnectionState>? StateChanged;
 
-    /// <summary>Raw report and the processed state (raised on the USB read thread).</summary>
-    public event Action<IForceInputReport, ControllerState>? InputChanged;
+    /// <summary>Raw report and the processed state (raised on the wheel's read thread).</summary>
+    public event Action<WheelInputReport, ControllerState>? InputChanged;
 
     /// <summary>Every raw packet from and to the wheel, for the diagnostics view.</summary>
     public event Action<string>? PacketLogged;
@@ -146,6 +146,7 @@ public sealed class WheelService : IDisposable
             _config = config;
             _input.UpdateSettings(config.Input);
             _effects?.UpdateSettings(config.ForceFeedback);
+            _effects?.SetCentering(config.Output.Mode == OutputMode.Xbox360);
         }
 
         if (outputsChanged && _connectThread is not null)
@@ -248,10 +249,7 @@ public sealed class WheelService : IDisposable
             return output.LogitechBridge;
         }
 
-        var mode = output.Mode;
-        return mode == OutputMode.Both
-               || (mode == OutputMode.VJoy && controller.Name.Contains("vJoy", StringComparison.OrdinalIgnoreCase))
-               || (mode == OutputMode.Xbox360 && controller.Name.Contains("Xbox", StringComparison.OrdinalIgnoreCase));
+        return output.Mode == OutputMode.Xbox360;
     }
 
     private void ConnectLoop(CancellationToken token)
@@ -289,21 +287,21 @@ public sealed class WheelService : IDisposable
             return;
         }
 
-        var device = new IForceDevice(transport, message => Log?.Invoke(message));
+        WheelDevice device;
         try
         {
-            device.Initialize();
+            device = new WheelDevice(transport);
         }
         catch
         {
-            device.Dispose();
+            transport.Dispose();
             throw;
         }
 
         device.InputReceived += OnInput;
         device.PacketReceived += packet => PacketLogged?.Invoke($"<- {Convert.ToHexString(packet)}");
-        device.PacketSent += packet => PacketLogged?.Invoke($"-> {packet}");
-        device.Disconnected += _ =>
+        device.PacketSent += packet => PacketLogged?.Invoke($"-> {Convert.ToHexString(packet)}");
+        device.Disconnected += () =>
         {
             // Called on a device thread: clean up from the outside.
             ThreadPool.QueueUserWorkItem(_ =>
@@ -324,19 +322,19 @@ public sealed class WheelService : IDisposable
         {
             _device = device;
             TransportDescription = transport.Description;
-            _effects = new FfbEffectManager(
-                new IForceDeviceEffectTarget(device), _config.ForceFeedback, message => Log?.Invoke(message));
+            _effects = new FfbEffectManager(device, _config.ForceFeedback, message => Log?.Invoke(message));
             device.Start();
-            _effects.Initialize();
+            _effects.SetCentering(_config.Output.Mode == OutputMode.Xbox360);
         }
 
-        Log?.Invoke($"Verbunden über {transport.Description}");
+        Log?.Invoke($"Verbunden: {transport.Description}");
         SetState(WheelConnectionState.Connected);
     }
 
     private void DisconnectDeviceLocked()
     {
         var device = _device;
+        _effects?.Clear();
         _device = null;
         _effects = null;
         _lastReport = null;
@@ -348,7 +346,7 @@ public sealed class WheelService : IDisposable
         }
     }
 
-    private void OnInput(IForceInputReport report)
+    private void OnInput(WheelInputReport report)
     {
         _lastReport = report;
         var state = _input.Process(report);

@@ -1,21 +1,34 @@
-using FfbWheel.IForce;
+using System.Buffers.Binary;
 using FfbWheel.Input;
+using FfbWheel.Wheel;
 
 namespace FfbWheel.Core.Tests;
 
 public class InputProcessorTests
 {
-    private static IForceInputReport Wheel(short steering, byte gas, byte brake, int buttons = 0, int hat = 0xF)
+    /// <summary>An input report as the wheel sends it; pedals 0 (released) .. 65535 (pressed).</summary>
+    internal static byte[] Packet(
+        int steering = 0, int gas = 0, int brake = 0, uint buttons = 0, byte hat = 0)
     {
-        var payload = new byte[7];
-        payload[0] = (byte)(steering & 0xFF);
-        payload[1] = (byte)((steering >> 8) & 0xFF);
-        payload[2] = gas;
-        payload[3] = brake;
-        payload[5] = (byte)(buttons & 0xFF);
-        payload[6] = (byte)(((buttons >> 8) & 0x0F) | (hat << 4));
-        return new IForceInputReport { ReportId = 0x03, Payload = payload };
+        var packet = new byte[WheelInputReport.Length];
+        packet[0] = WheelInputReport.Id;
+        var defaults = new InputSettings();
+        Put(AxisSource.X, steering);
+        Put(defaults.Gas.Source, gas);
+        Put(defaults.Brake.Source, brake);
+        packet[15] = hat;
+        packet[16] = (byte)buttons;
+        packet[17] = (byte)(buttons >> 8);
+        packet[18] = (byte)(buttons >> 16);
+        return packet;
+
+        void Put(AxisSource axis, int value) =>
+            BinaryPrimitives.WriteInt16LittleEndian(packet.AsSpan(1 + ((int)axis - 1) * 2), unchecked((short)value));
     }
+
+    private static WheelInputReport Wheel(
+        int steering = 0, int gas = 0, int brake = 0, uint buttons = 0, byte hat = 0) =>
+        WheelInputReport.Parse(Packet(steering, gas, brake, buttons, hat))!;
 
     private static readonly InputSettings Linear = new()
     {
@@ -29,15 +42,30 @@ public class InputProcessorTests
     {
         var processor = new InputProcessor(Linear);
 
-        var state = processor.Process(Wheel(1920, gas: 0, brake: 255));
+        var state = processor.Process(Wheel(32767, gas: 65535));
         Assert.Equal(1, state.Steering, 3);
-        Assert.Equal(1, state.Gas, 3);   // raw 0 = fully pressed
-        Assert.Equal(0, state.Brake, 3); // raw 255 = released
+        Assert.Equal(1, state.Gas, 3);
+        Assert.Equal(0, state.Brake, 3);
 
-        state = processor.Process(Wheel(-960, gas: 255, brake: 0));
+        state = processor.Process(Wheel(-16384, brake: 65535));
         Assert.Equal(-0.5, state.Steering, 3);
         Assert.Equal(0, state.Gas, 3);
         Assert.Equal(1, state.Brake, 3);
+    }
+
+    [Theory]
+    [InlineData(0, -1)] // centered
+    [InlineData(1, 0)]  // up
+    [InlineData(3, 2)]  // right
+    [InlineData(5, 4)]  // down
+    [InlineData(8, 7)]  // up-left
+    public void Hat_directions(byte raw, int expected) => Assert.Equal(expected, Wheel(hat: raw).Hat);
+
+    [Fact]
+    public void Other_packets_are_ignored()
+    {
+        Assert.Null(WheelInputReport.Parse([2, 0, 0])); // force feedback state
+        Assert.Null(WheelInputReport.Parse(Packet().AsSpan(0, 18)));
     }
 
     [Fact]
@@ -45,9 +73,9 @@ public class InputProcessorTests
     {
         var processor = new InputProcessor(Linear with { SteeringDeadZone = 0.1, SteeringSensitivity = 2 });
 
-        Assert.Equal(0, processor.Process(Wheel(150, 255, 255)).Steering); // 0.078 < 0.1
-        Assert.Equal(1, processor.Process(Wheel(1200, 255, 255)).Steering, 3); // doubled, capped
-        Assert.True(processor.Process(Wheel(-500, 255, 255)).Steering < 0);
+        Assert.Equal(0, processor.Process(Wheel(2600)).Steering); // 0.079 < 0.1
+        Assert.Equal(1, processor.Process(Wheel(20500)).Steering, 3); // doubled, capped
+        Assert.True(processor.Process(Wheel(-8500)).Steering < 0);
     }
 
     [Fact]
@@ -55,23 +83,22 @@ public class InputProcessorTests
     {
         var processor = new InputProcessor(Linear with { PedalDeadZone = 0.1, PedalSaturation = 0.1 });
 
-        Assert.Equal(0, processor.Process(Wheel(0, gas: 240, brake: 255)).Gas); // 6 % pressed
-        Assert.Equal(1, processor.Process(Wheel(0, gas: 10, brake: 255)).Gas);  // 96 % pressed
-        Assert.Equal(0.5, processor.Process(Wheel(0, gas: 127, brake: 255)).Gas, 1);
+        Assert.Equal(0, processor.Process(Wheel(gas: 3968)).Gas); // 6 % pressed
+        Assert.Equal(1, processor.Process(Wheel(gas: 62868)).Gas);  // 96 % pressed
+        Assert.Equal(0.5, processor.Process(Wheel(gas: 32768)).Gas, 1);
     }
 
     [Fact]
     public void Combined_pedal_axis_can_be_split()
     {
-        var settings = Linear with
+        var steeringAxis = new AxisBinding { Source = AxisSource.X, Minimum = -1000, Maximum = 1000 };
+        var processor = new InputProcessor(Linear with
         {
-            Gas = new AxisBinding { Source = AxisSource.Axis1, Half = AxisHalf.LowerHalf, Minimum = -1000, Maximum = 1000 },
-            Brake = new AxisBinding { Source = AxisSource.Axis1, Half = AxisHalf.UpperHalf, Minimum = -1000, Maximum = 1000 },
-        };
-        var processor = new InputProcessor(settings);
+            Gas = steeringAxis with { Half = AxisHalf.LowerHalf },
+            Brake = steeringAxis with { Half = AxisHalf.UpperHalf },
+        });
 
-        // Axis1 = bytes 2-3: -500 = 0xFE0C
-        var state = processor.Process(Wheel(0, gas: 0x0C, brake: 0xFE));
+        var state = processor.Process(Wheel(-500));
         Assert.Equal(0.5, state.Gas, 3);
         Assert.Equal(0, state.Brake, 3);
         Assert.Equal(-0.5, state.CombinedPedals, 3);
@@ -82,41 +109,28 @@ public class InputProcessorTests
     {
         var processor = new InputProcessor(Linear with { ButtonMap = [1, 0, -1] });
 
-        var state = processor.Process(Wheel(0, 255, 255, buttons: 0b1111, hat: 6));
+        var state = processor.Process(Wheel(buttons: 0x80000F));
         Assert.True(state.IsPressed(0));
         Assert.True(state.IsPressed(1));
         Assert.False(state.IsPressed(2)); // hidden
         Assert.True(state.IsPressed(3));  // not in map: 1:1
-        Assert.Equal(6, state.Hat);
-    }
-
-    [Fact]
-    public void Auto_calibration_widens_range_and_reports_it()
-    {
-        var processor = new InputProcessor(Linear);
-        InputSettings? reported = null;
-        processor.CalibrationChanged += s => reported = s;
-
-        var state = processor.Process(Wheel(2400, 255, 255));
-
-        Assert.Equal(1, state.Steering, 3);
-        Assert.NotNull(reported);
-        Assert.Equal(2400, reported!.Steering.Maximum);
-        Assert.Equal(2400, processor.Settings.Steering.Maximum);
+        Assert.True(state.IsPressed(23));
     }
 
     [Fact]
     public void Calibration_learns_real_range()
     {
         var processor = new InputProcessor(Linear);
-        processor.StartCalibration(Wheel(0, 255, 255));
+        InputSettings? reported = null;
+        processor.CalibrationChanged += s => reported = s;
+        processor.StartCalibration(Wheel());
 
-        processor.Process(Wheel(-800, 255, 255));
-        processor.Process(Wheel(800, 20, 30));
+        processor.Process(Wheel(-8000));
+        processor.Process(Wheel(8000, gas: 40000, brake: 42000));
 
-        Assert.Equal(1, processor.Process(Wheel(800, 20, 30)).Steering, 3);
-        Assert.Equal(0.5, processor.Process(Wheel(400, 255, 255)).Steering, 3);
-        Assert.Equal(1, processor.Process(Wheel(0, 20, 30)).Gas, 3);
-        Assert.Equal(1, processor.Process(Wheel(0, 20, 30)).Brake, 3);
+        Assert.Equal(8000, reported!.Steering.Maximum);
+        Assert.Equal(0.5, processor.Process(Wheel(4000)).Steering, 3);
+        Assert.Equal(1, processor.Process(Wheel(gas: 40000)).Gas, 3);
+        Assert.Equal(1, processor.Process(Wheel(brake: 42000)).Brake, 3);
     }
 }

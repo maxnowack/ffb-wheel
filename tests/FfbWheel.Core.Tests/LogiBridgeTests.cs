@@ -17,7 +17,7 @@ public class LogiInputEncodingTests
     {
         var state = new byte[LogiBridgeLayout.InputSize];
         LogiBridgeSession.Encode(
-            new ControllerState { Steering = -1, Gas = 1, Brake = 0, Buttons = 0b101, Hat = 2 },
+            new ControllerState { Steering = -1, Gas = 1, Brake = 0, Buttons = 0b10001, Hat = 2 },
             new AppConfig().Output.LogitechButtonMap,
             state);
 
@@ -28,7 +28,7 @@ public class LogiInputEncodingTests
         Assert.Equal(9000, Int(state, LogiBridgeLayout.StatePov0));
         Assert.Equal(-1, Int(state, LogiBridgeLayout.StatePov0 + 4));
 
-        // Wheel button 0 → G29 left paddle (5), wheel button 2 → Cross (0)
+        // Wheel button 4 (L1) → G29 left paddle (5), wheel button 0 (X/A) → Cross (0)
         Assert.Equal(0x80, state[LogiBridgeLayout.StateButtons + 5]);
         Assert.Equal(0x80, state[LogiBridgeLayout.StateButtons + 0]);
         Assert.Equal(0, state[LogiBridgeLayout.StateButtons + 4]);
@@ -223,7 +223,7 @@ public class LogiBridgeSessionTests
         Assert.Equal(0, _memory.ReadInt32(LogiBridgeLayout.WheelConnectedOffset));
     }
 
-    /// <summary>Game → bridge → WheelService → I-Force packets on the (simulated) wheel.</summary>
+    /// <summary>Game → bridge → WheelService → force reports on the (simulated) wheel.</summary>
     [Fact]
     public void Game_spring_reaches_the_wheel()
     {
@@ -237,9 +237,9 @@ public class LogiBridgeSessionTests
         GameUpdates();
         bridge.Poll();
 
-        // Condition block, effect core with the spring waveform (0x40), then play.
-        WheelServiceTests.WaitUntil(() => wheel.Written.Any(p => p.StartsWith("05")), "condition");
-        WheelServiceTests.WaitUntil(() => wheel.Written.Any(p => p.StartsWith("41") && p.EndsWith("0101")), "play");
+        // Condition with full spring strength, then start on the block the wheel handed out.
+        WheelServiceTests.WaitUntil(() => wheel.Written.Contains("030100000010271027102710270000"), "condition");
+        WheelServiceTests.WaitUntil(() => wheel.Written.Contains("0A010101"), "play");
     }
 
     private sealed class BridgeController(ILogiSharedMemory memory, Func<long> clock) : IVirtualController
@@ -275,8 +275,8 @@ public class GameScannerTests : IDisposable
     [Fact]
     public void Reads_the_import_table_of_a_real_dll()
     {
-        var libusb = Path.Combine(AppContext.BaseDirectory, "../../../../../native/win-x64/libusb-1.0.dll");
-        Assert.Contains("KERNEL32.dll", GameScanner.ReadImports(libusb), StringComparer.OrdinalIgnoreCase);
+        var dll = Path.Combine(AppContext.BaseDirectory, "../../../Fixtures/tiny-x64.dll");
+        Assert.Contains("KERNEL32.dll", GameScanner.ReadImports(dll), StringComparer.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -348,7 +348,7 @@ public class DirectInputAdapterTests
     [Fact]
     public void Adapter_does_not_count_as_a_logitech_sdk_game()
     {
-        // Forces through the adapter go via vJoy; the SDK force block must stay untouched.
+        // Forces through the adapter go to the wheel directly; the SDK force block must stay untouched.
         var session = NewSession();
         AdapterReads();
         session.Poll();
@@ -426,8 +426,8 @@ public class ProgramBitnessTests : IDisposable
     [Fact]
     public void Reads_a_real_64_bit_dll()
     {
-        var libusb = Path.Combine(AppContext.BaseDirectory, "../../../../../native/win-x64/libusb-1.0.dll");
-        Assert.True(GameScanner.Is64Bit(libusb));
+        var dll = Path.Combine(AppContext.BaseDirectory, "../../../Fixtures/tiny-x64.dll");
+        Assert.True(GameScanner.Is64Bit(dll));
     }
 
     [Fact]

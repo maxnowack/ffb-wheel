@@ -3,7 +3,7 @@ namespace FfbWheel.Ffb;
 /// <summary>User settings for force feedback.</summary>
 public sealed record FfbSettings
 {
-    /// <summary>Overall strength of all forces, 0 .. 1.</summary>
+    /// <summary>Strength of the forces this tool plays (Logitech bridge, rumble, tests), 0 .. 1.</summary>
     public double Strength { get; init; } = 0.8;
 
     /// <summary>
@@ -12,17 +12,8 @@ public sealed record FfbSettings
     /// </summary>
     public bool InvertForces { get; init; }
 
-    /// <summary>
-    /// Direction byte sent with constant and periodic forces. 0x40 follows the Linux
-    /// driver; only change it if forces act on the wrong axis.
-    /// </summary>
-    public byte DirectionByte { get; init; } = 0x40;
-
-    /// <summary>Centering spring while no game uses force feedback, 0 .. 100 %.</summary>
-    public int IdleCenteringPercent { get; init; } = 30;
-
-    /// <summary>Centering spring while a game uses force feedback, 0 .. 100 %.</summary>
-    public int GameCenteringPercent { get; init; }
+    /// <summary>Centering spring while games see an Xbox controller, 0 .. 100 %.</summary>
+    public int CenteringPercent { get; init; } = 30;
 
     /// <summary>Scales spring effects from games, 0 .. 2.</summary>
     public double SpringScale { get; init; } = 1.0;

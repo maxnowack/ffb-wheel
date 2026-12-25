@@ -1,10 +1,10 @@
-using FfbWheel.IForce;
+using FfbWheel.Wheel;
 
 namespace FfbWheel.Input;
 
 /// <summary>
 /// Turns raw wheel reports into a <see cref="ControllerState"/>: picks the right
-/// bytes, calibrates, applies dead zones and curves, and remaps buttons.
+/// axes, calibrates, applies dead zones and curves, and remaps buttons.
 /// </summary>
 public sealed class InputProcessor
 {
@@ -53,7 +53,7 @@ public sealed class InputProcessor
     /// to both stops and press each pedal fully once. Pedals must be released and the
     /// wheel centered when this is called.
     /// </summary>
-    public void StartCalibration(IForceInputReport current)
+    public void StartCalibration(WheelInputReport current)
     {
         lock (_lock)
         {
@@ -62,14 +62,14 @@ public sealed class InputProcessor
             _brake = Collapse(_brake, current);
         }
 
-        static AxisBinding Collapse(AxisBinding binding, IForceInputReport report)
+        static AxisBinding Collapse(AxisBinding binding, WheelInputReport report)
         {
             var raw = ReadRaw(report, binding.Source);
             return binding with { Minimum = raw, Maximum = raw, AutoCalibrate = true };
         }
     }
 
-    public ControllerState Process(IForceInputReport report)
+    public ControllerState Process(WheelInputReport report)
     {
         InputSettings? changed = null;
         ControllerState state;
@@ -105,19 +105,11 @@ public sealed class InputProcessor
         return state;
     }
 
-    internal static int ReadRaw(IForceInputReport report, AxisSource source) => source switch
-    {
-        AxisSource.Axis0 => report.Axis0,
-        AxisSource.Axis1 => report.Axis1,
-        AxisSource.Byte2 => report.Byte2,
-        AxisSource.Byte3 => report.Byte3,
-        AxisSource.Byte4 => report.Byte4,
-        AxisSource.Byte7 => report.Byte7,
-        _ => 0,
-    };
+    internal static int ReadRaw(WheelInputReport report, AxisSource source) =>
+        source == AxisSource.None ? 0 : report.Axis((int)source - 1);
 
     /// <summary>Returns -1 .. 1 relative to the center of the calibrated range.</summary>
-    private static double ReadSigned(IForceInputReport report, ref AxisBinding binding, ref bool changed)
+    private static double ReadSigned(WheelInputReport report, ref AxisBinding binding, ref bool changed)
     {
         if (binding.Source == AxisSource.None)
         {
@@ -134,7 +126,7 @@ public sealed class InputProcessor
     }
 
     /// <summary>Returns 0 .. 1.</summary>
-    private static double ReadUnsigned(IForceInputReport report, ref AxisBinding binding, ref bool changed)
+    private static double ReadUnsigned(WheelInputReport report, ref AxisBinding binding, ref bool changed)
     {
         if (binding.Source == AxisSource.None)
         {
@@ -219,13 +211,13 @@ public sealed class InputProcessor
         return Math.Pow(normalized, Math.Clamp(_settings.PedalCurve, 0.2, 5));
     }
 
-    private uint MapButtons(int raw)
+    private uint MapButtons(uint raw)
     {
         uint result = 0;
         var map = _settings.ButtonMap;
-        for (var bit = 0; bit < 12; bit++)
+        for (var bit = 0; bit < 24; bit++)
         {
-            if ((raw & (1 << bit)) == 0)
+            if ((raw & (1u << bit)) == 0)
             {
                 continue;
             }

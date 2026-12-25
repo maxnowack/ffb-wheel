@@ -4,24 +4,13 @@ namespace FfbWheel.Input;
 public enum AxisSource
 {
     None,
-
-    /// <summary>Bytes 0-1, signed (steering).</summary>
-    Axis0,
-
-    /// <summary>Bytes 2-3, signed (joystick layout: Y, often combined pedals).</summary>
-    Axis1,
-
-    /// <summary>Byte 2 (wheel layout: gas).</summary>
-    Byte2,
-
-    /// <summary>Byte 3 (wheel layout: brake).</summary>
-    Byte3,
-
-    /// <summary>Byte 4 (throttle).</summary>
-    Byte4,
-
-    /// <summary>Byte 7 (rudder).</summary>
-    Byte7,
+    X,
+    Y,
+    Z,
+    Rx,
+    Ry,
+    Rz,
+    Slider,
 }
 
 /// <summary>Which part of an axis' range is used.</summary>
@@ -47,7 +36,7 @@ public sealed record AxisBinding
     public int Minimum { get; init; }
 
     /// <summary>Raw value at the other end of the travel.</summary>
-    public int Maximum { get; init; } = 255;
+    public int Maximum { get; init; } = 32767;
 
     public bool Invert { get; init; }
 
@@ -70,17 +59,17 @@ public sealed record InputSettings
 {
     public AxisBinding Steering { get; init; } = new()
     {
-        Source = AxisSource.Axis0, Minimum = -1920, Maximum = 1920,
+        Source = AxisSource.X, Minimum = -32767, Maximum = 32767,
     };
 
     public AxisBinding Gas { get; init; } = new()
     {
-        Source = AxisSource.Byte2, Minimum = 0, Maximum = 255, Invert = true,
+        Source = AxisSource.Z, Minimum = 0, Maximum = 65535,
     };
 
     public AxisBinding Brake { get; init; } = new()
     {
-        Source = AxisSource.Byte3, Minimum = 0, Maximum = 255, Invert = true,
+        Source = AxisSource.Rz, Minimum = 0, Maximum = 65535,
     };
 
     /// <summary>Steering movement around the center that is ignored, 0 .. 0.5.</summary>
