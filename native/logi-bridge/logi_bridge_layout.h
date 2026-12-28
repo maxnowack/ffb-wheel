@@ -7,6 +7,11 @@
 
 #define LB_MAP_NAME L"Local\\FfbWheelLogiBridge"
 #define LB_SIZE 4096
+
+/* The wheel, and the environment variable (inside the game) with its device path. */
+#define LB_WHEEL_VID 0x11FF
+#define LB_WHEEL_PID 0xFF47
+#define LB_PATH_VARIABLE L"FFBWHEEL_DEVICE_PATH"
 #define LB_MAGIC 0x57424646 /* "FFBW" */
 #define LB_VERSION 1
 
@@ -20,6 +25,11 @@
 /* Written by the dinput8.dll adapter while a game reads the wheel through it. */
 #define LB_PROXY_HEARTBEAT_OFFSET 28
 #define LB_PROXY_PID_OFFSET 32
+/* Written by the tool: end stop force for the adapter to play, -10000 .. 10000, positive = right. */
+#define LB_END_STOP_FORCE_OFFSET 36
+
+/* What the game shows on the rev lights: current, first light, red line. Written by the bridge. */
+#define LB_RPM_OFFSET 40
 
 #define LB_INPUT_OFFSET 64
 #define LB_INPUT_SIZE 272

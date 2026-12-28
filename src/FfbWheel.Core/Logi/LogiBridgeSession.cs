@@ -49,17 +49,21 @@ public sealed class LogiBridgeSession
     private long _lastProxyActivityMs = long.MinValue;
 
     public LogiBridgeSession(
-        ILogiSharedMemory memory, Func<int[]> buttonMap, Action<FfbCommand> send, Func<long>? clockMs = null)
+        ILogiSharedMemory memory, Func<int[]> buttonMap, Action<FfbCommand> send, Func<long>? clockMs = null,
+        Func<double>? rangeRatio = null)
     {
         _memory = memory;
         _buttonMap = buttonMap;
         _clockMs = clockMs ?? (() => Environment.TickCount64);
-        _translator = new LogiForceTranslator(send);
+        _translator = new LogiForceTranslator(send, rangeRatio);
     }
 
     public bool GameActive { get; private set; }
 
     public int? GameProcessId => GameActive ? _memory.ReadInt32(LogiBridgeLayout.GameProcessIdOffset) : null;
+
+    /// <summary>Engine speed as the game shows it on the wheel's lights, 0 if unknown.</summary>
+    public int Rpm => GameActive ? _memory.ReadInt32(LogiBridgeLayout.RpmOffset) : 0;
 
     /// <summary>Raised with true when a game starts using the bridge, false when it stops.</summary>
     public event Action<bool>? GameActiveChanged;
@@ -88,6 +92,7 @@ public sealed class LogiBridgeSession
     public void Shutdown()
     {
         _memory.WriteInt32(LogiBridgeLayout.WheelConnectedOffset, 0);
+        _memory.WriteInt32(LogiBridgeLayout.EndStopForceOffset, 0);
         WriteInput(ControllerState.Neutral);
         _translator.Reset();
     }
@@ -98,6 +103,17 @@ public sealed class LogiBridgeSession
         _memory.WriteInt32(LogiBridgeLayout.InputSequenceOffset, ++_inputSequence); // odd: writing
         _memory.WriteBytes(LogiBridgeLayout.InputOffset, _input);
         _memory.WriteInt32(LogiBridgeLayout.InputSequenceOffset, ++_inputSequence); // even: done
+    }
+
+    /// <summary>
+    /// Passes the end stop on to the dinput8.dll adapter: there the game owns the wheel's effects, so
+    /// only the adapter can add one safely. Returns false if the tool has to play it because the
+    /// game's forces come through the SDK bridge.
+    /// </summary>
+    public bool TakeEndStop(int force)
+    {
+        _memory.WriteInt32(LogiBridgeLayout.EndStopForceOffset, GameActive ? 0 : force);
+        return !GameActive;
     }
 
     /// <summary>Call regularly (about every 10 ms).</summary>

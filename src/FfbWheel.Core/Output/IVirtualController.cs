@@ -13,6 +13,17 @@ public interface IVirtualController : IDisposable
 
     void Update(ControllerState state);
 
+    /// <summary>
+    /// Rotation from lock to lock after which the wheel should resist, or null for the wheel's own stop.
+    /// </summary>
+    int? EndStopDegrees => null;
+
+    /// <summary>
+    /// Offers the current force of the end stop. Returns false if the tool has to play it, true if
+    /// the controller takes care of it (or no game needs it right now).
+    /// </summary>
+    bool TakeEndStop(int force) => false;
+
     /// <summary>Force feedback commands from games (Logitech bridge).</summary>
     event Action<FfbCommand>? ForceFeedback;
 

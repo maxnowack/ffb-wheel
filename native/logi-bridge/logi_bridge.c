@@ -10,12 +10,18 @@
  * %LOCALAPPDATA%\FfbWheel\logi-bridge.log, which shows how a game uses the SDK.
  */
 #define WIN32_LEAN_AND_MEAN
+#include <share.h>
+#include <stdarg.h>
 #include <windows.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
 #include "logi_bridge_layout.h"
+
+#ifndef FFBW_VERSION
+#define FFBW_VERSION "dev"
+#endif
 
 #define EXPORT __declspec(dllexport)
 
@@ -105,6 +111,82 @@ static void trace(const char *function, volatile LONG *seen)
     }
 }
 
+/* Adds a detail to the log, a few times at most. */
+static void trace_text(const char *what, int index, const wchar_t *text)
+{
+    static volatile LONG lines;
+    if (InterlockedIncrement(&lines) > 20) {
+        return;
+    }
+    char line[3300];
+    snprintf(line, sizeof line, "%.40s(%d): %.260ls", what, index, text);
+    volatile LONG seen = 0;
+    trace(line, &seen);
+}
+
+/*
+ * Everything the game does with the wheel, with the time of every call. The clock is the same as in
+ * the tool's own recording, so both can be put side by side. Call under the lock.
+ */
+#define RECORD_MAX_BYTES 80000000L
+
+static FILE *g_record;
+static long g_record_bytes;
+static double g_record_flushed;
+
+static double clock_ms(void)
+{
+    static LARGE_INTEGER frequency;
+    LARGE_INTEGER now;
+    if (frequency.QuadPart == 0) {
+        QueryPerformanceFrequency(&frequency);
+    }
+    QueryPerformanceCounter(&now);
+    return (double)now.QuadPart * 1000.0 / (double)frequency.QuadPart;
+}
+
+static void record_open(void)
+{
+    static bool tried;
+    if (g_record || tried) {
+        return;
+    }
+    tried = true;
+    wchar_t path[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH);
+    if (n == 0 || n > MAX_PATH - 60) {
+        return;
+    }
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    swprintf(path + n, MAX_PATH - n, L"\\FfbWheel\\spiel-%04d%02d%02d-%02d%02d%02d.log", t.wYear, t.wMonth, t.wDay,
+             t.wHour, t.wMinute, t.wSecond);
+    g_record = _wfsopen(path, L"w", _SH_DENYWR);
+    if (g_record) {
+        setvbuf(g_record, NULL, _IOFBF, 65536);
+        fprintf(g_record, "DLL %s; ms;call;values\n", FFBW_VERSION);
+    }
+}
+
+static void record(const char *format, ...)
+{
+    if (!g_record || g_record_bytes > RECORD_MAX_BYTES) {
+        return;
+    }
+    double now = clock_ms();
+    int written = fprintf(g_record, "%.1f;", now);
+    va_list arguments;
+    va_start(arguments, format);
+    written += vfprintf(g_record, format, arguments);
+    va_end(arguments);
+    fputc('\n', g_record);
+    g_record_bytes += written + 1;
+    if (now - g_record_flushed > 2000) {
+        g_record_flushed = now;
+        fflush(g_record);
+    }
+}
+
 #define TRACE()                                    \
     do {                                           \
         static volatile LONG seen_;                \
@@ -159,7 +241,7 @@ static bool tool_alive(void)
 static void read_input(void)
 {
     JoyState copy;
-    for (int attempt = 0; attempt < 8; attempt++) {
+    for (int attempt = 0; attempt < 200; attempt++) {
         LONG before = mem_read(LB_INPUT_SEQUENCE_OFFSET);
         if (before & 1) {
             YieldProcessor();
@@ -213,6 +295,21 @@ static bool connected(int index) { return index == 0 && tool_alive(); }
 
 static int clamp(int value, int min, int max) { return value < min ? min : value > max ? max : value; }
 
+/* The call and every force field it changed, as number=value. */
+static void record_forces(const char *function)
+{
+    static int last[LB_FORCE_FIELDS];
+    char line[600];
+    int n = snprintf(line, sizeof line, "%s", function + 4); /* without "Logi" */
+    for (int i = 1; i < LB_FORCE_FIELDS && n < (int)sizeof line - 24; i++) {
+        if (g_forces[i] != last[i]) {
+            last[i] = g_forces[i];
+            n += snprintf(line + n, sizeof line - n, ";%d=%d", i, g_forces[i]);
+        }
+    }
+    record("%s", line);
+}
+
 /* Sets fields under the lock and publishes them; returns whether the wheel is there. */
 #define SET_FORCES(index, body)          \
     do {                                 \
@@ -222,9 +319,63 @@ static int clamp(int value, int min, int max) { return value < min ? min : value
         EnterCriticalSection(&g_lock);   \
         body;                            \
         publish();                       \
+        record_forces(__func__);         \
         LeaveCriticalSection(&g_lock);   \
         return true;                     \
     } while (0)
+
+/* ---- force statistics -------------------------------------------------- */
+
+/*
+ * Every 10 seconds: which forces the game asked for, and whether the constant force pulled to the
+ * center. In the SDK positive pushes left, so it centers if it has the same sign as the steering.
+ * Call under the lock.
+ */
+static void log_forces(void)
+{
+    static ULONGLONG since;
+    static int lines, samples, to_center, outwards, min_force, max_force;
+    static LONGLONG sum;
+    ULONGLONG now = GetTickCount64();
+    if (since == 0) {
+        since = now;
+    }
+    if (g_forces[LBF_CONSTANT_ACTIVE]) {
+        int force = g_forces[LBF_CONSTANT_MAGNITUDE];
+        LONG x = g_state.lX;
+        min_force = force < min_force ? force : min_force;
+        max_force = force > max_force ? force : max_force;
+        sum += force < 0 ? -force : force;
+        samples++;
+        if (force != 0 && (x > 1500 || x < -1500)) {
+            if ((force > 0) == (x > 0)) {
+                to_center++;
+            } else {
+                outwards++;
+            }
+        }
+    }
+    if (now - since < 10000 || lines >= 120) {
+        return;
+    }
+    since = now;
+    if (samples > 0) {
+        char line[400];
+        snprintf(line, sizeof line,
+                 "forces: constant %d..%d, average %d, to center %d, outwards %d; spring %d offset %d sat %d coeff %d; "
+                 "damper %d coeff %d; surface %d mag %d period %d; gain %d/%d/%d",
+                 min_force, max_force, (int)(sum / samples), to_center, outwards,
+                 g_forces[LBF_SPRING_ACTIVE], g_forces[LBF_SPRING_OFFSET], g_forces[LBF_SPRING_SATURATION],
+                 g_forces[LBF_SPRING_COEFFICIENT], g_forces[LBF_DAMPER_ACTIVE], g_forces[LBF_DAMPER_COEFFICIENT],
+                 g_forces[LBF_SURFACE_ACTIVE], g_forces[LBF_SURFACE_MAGNITUDE], g_forces[LBF_SURFACE_PERIOD],
+                 g_forces[LBF_OVERALL_GAIN], g_forces[LBF_SPRING_GAIN], g_forces[LBF_DAMPER_GAIN]);
+        volatile LONG seen = 0;
+        trace(line, &seen);
+        lines++;
+    }
+    samples = to_center = outwards = min_force = max_force = 0;
+    sum = 0;
+}
 
 /* ---- initialization ---------------------------------------------------- */
 
@@ -240,6 +391,9 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
             g_neutral.rgdwPOV[i] = 0xFFFFFFFF;
         }
         g_state = g_previous = g_neutral;
+
+        static volatile LONG seen;
+        trace("DLL " FFBW_VERSION " loaded", &seen);
     }
     return TRUE;
 }
@@ -276,6 +430,10 @@ EXPORT void LogiSteeringShutdown(void)
 {
     TRACE();
     EnterCriticalSection(&g_lock);
+    record("Shutdown");
+    if (g_record) {
+        fflush(g_record);
+    }
     if (g_mem) {
         reset_forces();
         g_forces[LBF_FORCE_ENABLED] = 0;
@@ -302,6 +460,9 @@ EXPORT bool LogiUpdate(void)
         } else {
             g_state = g_neutral;
         }
+        log_forces();
+        record_open();
+        record("U;%ld;%ld;%ld;%d", g_state.lX, g_state.lY, g_state.lRz, tool_alive());
     }
     LeaveCriticalSection(&g_lock);
     return ok;
@@ -322,14 +483,59 @@ EXPORT JoyState *LogiGetStateENGINES(const int index)
     return index == 0 ? &g_state : &g_neutral;
 }
 
+/*
+ * The wheel's real device path. Games compare it with the devices Windows reports to find out which
+ * of them is the Logitech wheel, so an invented path makes them ignore it.
+ */
+static bool wheel_path(wchar_t *path, DWORD size)
+{
+    /* Exactly as DirectInput spells it, if the dinput8.dll adapter has seen the wheel already. */
+    DWORD n = GetEnvironmentVariableW(LB_PATH_VARIABLE, path, size);
+    if (n > 0 && n < size) {
+        return true;
+    }
+
+    RAWINPUTDEVICELIST devices[128];
+    UINT count = 128;
+    count = GetRawInputDeviceList(devices, &count, sizeof devices[0]);
+    if (count == (UINT)-1) {
+        return false;
+    }
+    for (UINT i = 0; i < count; i++) {
+        RID_DEVICE_INFO info = {0};
+        info.cbSize = sizeof info;
+        UINT info_size = sizeof info;
+        if (devices[i].dwType != RIM_TYPEHID ||
+            GetRawInputDeviceInfoW(devices[i].hDevice, RIDI_DEVICEINFO, &info, &info_size) == (UINT)-1 ||
+            info.hid.dwVendorId != LB_WHEEL_VID || info.hid.dwProductId != LB_WHEEL_PID ||
+            info.hid.usUsagePage != 1 || (info.hid.usUsage != 4 && info.hid.usUsage != 5)) {
+            continue;
+        }
+        UINT length = size;
+        UINT copied = GetRawInputDeviceInfoW(devices[i].hDevice, RIDI_DEVICENAME, path, &length);
+        if (copied != (UINT)-1 && copied > 0) {
+            path[size - 1] = 0;
+            _wcslwr(path); /* DirectInput reports it in lower case */
+            return true;
+        }
+    }
+    return false;
+}
+
 EXPORT bool LogiGetDevicePath(const int index, wchar_t *buffer, int bufferSize)
 {
     TRACE();
     if (!connected(index) || !buffer || bufferSize <= 0) {
+        trace_text("LogiGetDevicePath", index, index == 0 ? L"no wheel or FfbWheel.exe not running" : L"none");
         return false;
     }
-    wcsncpy(buffer, L"\\\\?\\hid#vid_046d&pid_c24f#ffbwheel#{4d1e55b2-f16f-11cf-88cb-001111000030}",
-            (size_t)bufferSize - 1);
+    wchar_t path[MAX_PATH];
+    if (!wheel_path(path, MAX_PATH)) {
+        trace_text("LogiGetDevicePath", index, L"wheel not found in Windows");
+        return false;
+    }
+    trace_text("LogiGetDevicePath", index, path);
+    wcsncpy(buffer, path, (size_t)bufferSize - 1);
     buffer[bufferSize - 1] = 0;
     return true;
 }
@@ -621,6 +827,10 @@ EXPORT bool LogiSetPreferredControllerProperties(const LogiControllerPropertiesD
     g_forces[LBF_SPRING_GAIN] = clamp(properties.springGain, 0, 150);
     g_forces[LBF_DAMPER_GAIN] = clamp(properties.damperGain, 0, 150);
     publish();
+    record("Properties;force %d gain %d spring %d damper %d default spring %d/%d combine %d range %d",
+           properties.forceEnable, properties.overallGain, properties.springGain, properties.damperGain,
+           properties.defaultSpringEnabled, properties.defaultSpringGain, properties.combinePedals,
+           properties.wheelRange);
     LeaveCriticalSection(&g_lock);
     return true;
 }
@@ -665,10 +875,22 @@ EXPORT bool LogiPlayLeds(const int index, const float currentRPM, const float rp
                          const float rpmRedLine)
 {
     TRACE();
-    (void)currentRPM;
-    (void)rpmFirstLedTurnsOn;
-    (void)rpmRedLine;
-    return connected(index); /* the old wheel has no LEDs */
+    if (!connected(index)) {
+        return false;
+    }
+    /* This wheel has no LEDs, but the revs tell a lot about how the car is moving. */
+    static int last = -1;
+    EnterCriticalSection(&g_lock);
+    int rpm = (int)currentRPM;
+    if (g_mem && rpm != last) {
+        last = rpm;
+        mem_write(LB_RPM_OFFSET, rpm);
+        mem_write(LB_RPM_OFFSET + 4, (LONG)rpmFirstLedTurnsOn);
+        mem_write(LB_RPM_OFFSET + 8, (LONG)rpmRedLine);
+        record("Leds;%.3f;%.3f;%.3f", currentRPM, rpmFirstLedTurnsOn, rpmRedLine);
+    }
+    LeaveCriticalSection(&g_lock);
+    return true;
 }
 
 EXPORT bool LogiSetOperatingRangeDInput(void *deviceHandle, const int range)

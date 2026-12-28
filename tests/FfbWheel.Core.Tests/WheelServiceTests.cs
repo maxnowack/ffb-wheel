@@ -62,6 +62,8 @@ public class WheelServiceTests
 
         public ConcurrentQueue<ControllerState> States { get; } = new();
 
+        public int? EndStopDegrees { get; init; }
+
         public event Action<FfbCommand>? ForceFeedback;
 
         public event Action<byte, byte>? Rumble;
@@ -128,6 +130,58 @@ public class WheelServiceTests
         Assert.True(wheel.Disposed);
         Assert.Contains("0B01", wheel.Written); // own effects removed when stopping
         Assert.Contains("0B02", wheel.Written);
+    }
+
+    [Fact]
+    public void End_stop_pushes_back_at_full_force_and_ends_with_the_tool()
+    {
+        var wheel = new SimulatedWheel();
+        var controller = new FakeController { EndStopDegrees = 540 };
+        var config = Xbox with { ForceFeedback = new FfbSettings { Strength = 0.1, CenteringPercent = 0 } };
+        var service = new WheelService(config, _ => wheel, [controller]);
+        service.Start();
+        WaitUntil(() => service.State == WheelConnectionState.Connected, "connect");
+
+        wheel.Incoming.Add(InputProcessorTests.Packet(steering: 32767));
+        WaitUntil(() => wheel.Written.Contains("0A010101"), "end stop started");
+        Assert.Contains("030100F0D8102710271027102700" + "00", wheel.Written); // to the left, 100 %
+
+        wheel.Incoming.Add(InputProcessorTests.Packet(steering: 0));
+        WaitUntil(() => wheel.Written.Any(w => w.StartsWith("0A0103")), "end stop released");
+        service.Dispose();
+    }
+
+    [Fact]
+    public void Nothing_is_played_after_closing()
+    {
+        var wheel = new SimulatedWheel();
+        using var device = new WheelDevice(wheel);
+        var effects = new FfbEffectManager(device, new FfbSettings());
+        effects.SetEndStop(-10000);
+        effects.Close();
+        var sent = wheel.Written.Count;
+
+        effects.SetEndStop(-9000); // a late input report
+
+        Assert.Equal(sent, wheel.Written.Count);
+        Assert.Equal(0, effects.EffectCount);
+    }
+
+    [Fact]
+    public void Turning_force_feedback_off_keeps_the_motor_off_until_it_is_turned_on()
+    {
+        var wheel = new SimulatedWheel();
+        var controller = new FakeController();
+        using var service = new WheelService(new AppConfig(), _ => wheel, [controller]);
+        service.Start();
+        WaitUntil(() => service.State == WheelConnectionState.Connected, "connect");
+
+        service.ApplyConfig(new AppConfig { ForceFeedback = new FfbSettings { Enabled = false } });
+        WaitUntil(() => wheel.Written.Count(w => w == "0C02") >= 3, "motor kept off");
+        Assert.DoesNotContain("0C01", wheel.Written);
+
+        service.ApplyConfig(new AppConfig());
+        Assert.Contains("0C01", wheel.Written);
     }
 
     [Fact]

@@ -25,6 +25,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <dinput.h>
+#include <mmsystem.h>
 
 #include <cstdarg>
 #include <cstdio>
@@ -40,6 +41,10 @@ extern "C" {
 namespace {
 
 /* ---- settings and diagnostics ------------------------------------------ */
+
+#ifndef FFBW_VERSION
+#define FFBW_VERSION "dev"
+#endif
 
 struct Model {
     const wchar_t *key;
@@ -115,6 +120,89 @@ void log_line(const char *format, ...)
     fclose(file);
 }
 
+/* Logs a call when its result changes, a few times at most, so polling does not fill the log. */
+struct CallTrace {
+    LONG last = 0x7FFFFFFF;
+    LONG lines = 0;
+};
+
+void trace_call(CallTrace &trace, const char *call, HRESULT hr, DWORD detail)
+{
+    if (InterlockedExchange(&trace.last, hr) != hr && InterlockedIncrement(&trace.lines) <= 6) {
+        log_line("%s(0x%lx) -> 0x%08lx", call, (unsigned long)detail, (unsigned long)hr);
+    }
+}
+
+#define TRACE_CALL(call, hr, detail)                     \
+    do {                                                 \
+        static CallTrace trace_;                         \
+        trace_call(trace_, call, hr, (DWORD)(detail));   \
+    } while (0)
+
+/*
+ * Games with Logitech's SDK load its DLL from the path in this registry key. Shows from inside the
+ * game whether the entry is visible and whether the DLL can be loaded.
+ */
+void check_sdk_entry()
+{
+    static LONG once;
+    if (InterlockedExchange(&once, 1)) {
+        return;
+    }
+    static const wchar_t key[] = L"SOFTWARE\\Classes\\CLSID\\{63BD165D-1584-4E75-AB56-08330350545F}\\ServerBinary";
+    wchar_t path[MAX_PATH] = {};
+    DWORD size = sizeof path - sizeof(wchar_t);
+    LSTATUS status = RegGetValueW(HKEY_LOCAL_MACHINE, key, nullptr, RRF_RT_REG_SZ, nullptr, path, &size);
+    if (status != ERROR_SUCCESS) {
+        log_line("SDK entry in the registry: missing (error %ld)", (long)status);
+        return;
+    }
+    const wchar_t *name = wcsrchr(path, L'\\');
+    HMODULE loaded = GetModuleHandleW(name ? name + 1 : path);
+    log_line("SDK entry in the registry: %ls, %s", path, loaded ? "already loaded by the game" : "not loaded by the game yet");
+    if (!loaded) {
+        HMODULE test = LoadLibraryW(path);
+        log_line("loading it as a test: %s (error %lu)", test ? "ok" : "failed", test ? 0UL : GetLastError());
+        if (test) {
+            FreeLibrary(test);
+        }
+    }
+}
+
+/* Logs when the game loads or unloads the SDK DLL later on. */
+void watch_sdk_dll()
+{
+    static ULONGLONG last_check;
+    static bool was_loaded;
+    ULONGLONG now = GetTickCount64();
+    if (now - last_check < 2000) {
+        return;
+    }
+    last_check = now;
+    bool loaded = GetModuleHandleW(L"LogitechSteeringWheelEnginesWrapper.dll") != nullptr;
+    if (loaded != was_loaded) {
+        was_loaded = loaded;
+        log_line("the game %s the SDK DLL", loaded ? "has loaded" : "has unloaded");
+    }
+}
+
+/* Other ways the game could read controllers. */
+void log_modules()
+{
+    static const wchar_t *const names[] = {
+        L"LogitechSteeringWheelEnginesWrapper.dll", L"LogitechSteeringWheel.dll", L"xinput1_4.dll", L"xinput1_3.dll",
+        L"xinput9_1_0.dll", L"Windows.Gaming.Input.dll", L"GameInput.dll", L"gameoverlayrenderer64.dll"};
+    static LONG times;
+    if (InterlockedIncrement(&times) > 3) {
+        return;
+    }
+    for (const wchar_t *name : names) {
+        if (GetModuleHandleW(name)) {
+            log_line("also loaded: %ls", name);
+        }
+    }
+}
+
 /* Folder of this DLL with a trailing backslash. */
 void own_folder(wchar_t *path, size_t size)
 {
@@ -179,7 +267,7 @@ bool initialize()
             g_unregister = (VoidFn)(void *)GetProcAddress(g_real, "DllUnregisterServer");
             g_df_joystick = (DataFormatFn)(void *)GetProcAddress(g_real, "GetdfDIJoystick");
         }
-        log_line("loaded: %s, model %ls, tool input %s, real dinput8 %s", g_config.enabled ? "enabled" : "disabled",
+        log_line("adapter " FFBW_VERSION " loaded: %s, model %ls, tool input %s, real dinput8 %s", g_config.enabled ? "enabled" : "disabled",
                  g_config.model->key, g_config.tool_input ? "on" : "off", g_create ? "found" : "MISSING");
     }
     LeaveCriticalSection(&g_lock);
@@ -211,7 +299,7 @@ bool claim(const GUID &instance, const GUID &product)
     if (!g_have_disguised) {
         g_have_disguised = true;
         g_disguised = instance;
-        log_line("FR-TEC wheel is shown to the game as %ls", g_config.model->name);
+        log_line("wheel is shown to the game as %ls", g_config.model->name);
     }
     bool mine = IsEqualGUID(g_disguised, instance) != 0;
     LeaveCriticalSection(&g_lock);
@@ -231,6 +319,15 @@ public:
         return ok;
     }
 
+    /* Force of the end stop, -10000 .. 10000, positive pushes right; 0 if FfbWheel.exe is not running. */
+    LONG end_stop()
+    {
+        EnterCriticalSection(&g_lock);
+        LONG force = live_locked() ? get(LB_END_STOP_FORCE_OFFSET) : 0;
+        LeaveCriticalSection(&g_lock);
+        return force < -10000 ? -10000 : force > 10000 ? 10000 : force;
+    }
+
 private:
     HANDLE map_ = nullptr;
     volatile BYTE *mem_ = nullptr;
@@ -240,11 +337,13 @@ private:
     LONG proxy_heartbeat_ = 0;
     bool reported_ = false;
     bool was_live_ = false;
+    BYTE last_good_[LB_INPUT_SIZE] = {};
+    bool have_last_good_ = false;
 
     LONG get(int offset) { return *(volatile LONG *)(mem_ + offset); }
     void set(int offset, LONG value) { *(volatile LONG *)(mem_ + offset) = value; }
 
-    bool read_locked(uint8_t *state)
+    bool live_locked()
     {
         ULONGLONG now = GetTickCount64();
         if (!mem_) {
@@ -280,14 +379,19 @@ private:
             was_live_ = live;
             log_line(live ? "reading the wheel from FfbWheel.exe" : "FfbWheel.exe stopped: the wheel's own values are used");
         }
-        if (!live) {
+        return live;
+    }
+
+    bool read_locked(uint8_t *state)
+    {
+        if (!live_locked()) {
             return false;
         }
 
         set(LB_PROXY_PID_OFFSET, (LONG)GetCurrentProcessId());
         set(LB_PROXY_HEARTBEAT_OFFSET, ++proxy_heartbeat_);
 
-        for (int attempt = 0; attempt < 8; attempt++) {
+        for (int attempt = 0; attempt < 200; attempt++) {
             LONG before = get(LB_INPUT_SEQUENCE_OFFSET);
             if (before & 1) {
                 YieldProcessor();
@@ -297,10 +401,17 @@ private:
             memcpy(state, (const void *)(mem_ + LB_INPUT_OFFSET), LB_INPUT_SIZE);
             MemoryBarrier();
             if (get(LB_INPUT_SEQUENCE_OFFSET) == before) {
+                memcpy(last_good_, state, LB_INPUT_SIZE);
+                have_last_good_ = true;
                 return true;
             }
         }
-        return false;
+        /* FfbWheel.exe was interrupted while writing. The wheel's own values have another layout, so
+           repeat the last ones instead of mixing the two. */
+        if (have_last_good_) {
+            memcpy(state, last_good_, LB_INPUT_SIZE);
+        }
+        return have_last_good_;
     }
 };
 
@@ -368,21 +479,6 @@ template <bool Wide> void disguise(typename Api<Wide>::DeviceInstance *instance)
     }
 }
 
-/* Replaces "vid_11ff&pid_ff47" in a device path, so even the path looks like the Logitech wheel. */
-void disguise_path(WCHAR *path)
-{
-    static const WCHAR wheel[] = L"vid_11ff&pid_ff47";
-    size_t length = wcslen(wheel);
-    for (WCHAR *p = path; *p; p++) {
-        if (_wcsnicmp(p, wheel, length) == 0) {
-            WCHAR replacement[24];
-            swprintf(replacement, 24, L"vid_%04x&pid_%04x", kLogitechVid, g_config.model->pid);
-            memcpy(p, replacement, length * sizeof(WCHAR));
-            return;
-        }
-    }
-}
-
 ffbw::ObjGuid classify(const GUID *guid)
 {
     if (!guid) {
@@ -403,6 +499,152 @@ ffbw::ObjGuid classify(const GUID *guid)
 /* DIPROP_* are small integers cast to a GUID reference; compare them by address. */
 inline bool is_prop(REFGUID guid, const GUID &prop) { return &guid == &prop; }
 
+/* ---- end stop ----------------------------------------------------------- */
+
+/*
+ * Makes the wheel resist at the end of the rotation the game uses. FfbWheel.exe computes the force;
+ * it is played here because the game owns the wheel's effects. It is a spring that pulls to the
+ * opposite end, with the wanted force as its saturation, so it can never push outwards.
+ */
+template <bool Wide> class EndStop {
+    using A = Api<Wide>;
+
+public:
+    explicit EndStop(typename A::Device *device) : device_(device) {}
+
+    void start()
+    {
+        if (thread_ || !g_config.tool_input) {
+            return;
+        }
+        quit_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        thread_ = quit_ ? CreateThread(nullptr, 0, &EndStop::run, this, 0, nullptr) : nullptr;
+    }
+
+    void stop()
+    {
+        if (thread_) {
+            SetEvent(quit_);
+            WaitForSingleObject(thread_, INFINITE);
+            CloseHandle(thread_);
+            thread_ = nullptr;
+        }
+        if (quit_) {
+            CloseHandle(quit_);
+            quit_ = nullptr;
+        }
+        if (effect_) {
+            effect_->Release();
+            effect_ = nullptr;
+        }
+    }
+
+    /* The game stopped all effects or acquired the wheel again. */
+    void restart() { InterlockedExchange(&interrupted_, 1); }
+
+    bool owns(LPDIRECTINPUTEFFECT effect) const { return effect && effect == effect_; }
+
+private:
+    typename A::Device *device_;
+    HANDLE thread_ = nullptr;
+    HANDLE quit_ = nullptr;
+    LPDIRECTINPUTEFFECT volatile effect_ = nullptr;
+    LONG interrupted_ = 0;
+    bool reported_ = false;
+
+    static BOOL CALLBACK find_axis(const typename A::ObjectInstance *object, LPVOID context)
+    {
+        if (!(object->dwFlags & DIDOI_FFACTUATOR)) {
+            return DIENUM_CONTINUE;
+        }
+        *static_cast<DWORD *>(context) = object->dwType;
+        return DIENUM_STOP;
+    }
+
+    static DWORD WINAPI run(LPVOID self)
+    {
+        timeBeginPeriod(1);
+        static_cast<EndStop *>(self)->loop();
+        timeEndPeriod(1);
+        return 0;
+    }
+
+    void loop()
+    {
+        LONG current = 0; /* what the wheel plays */
+        ULONGLONG retry = 0;
+        while (WaitForSingleObject(quit_, 3) == WAIT_TIMEOUT) {
+            if (InterlockedExchange(&interrupted_, 0)) {
+                current = 0;
+            }
+            LONG force = g_bridge.end_stop();
+            if (force == current) {
+                continue;
+            }
+            if (force == 0) {
+                if (effect_) {
+                    effect_->Stop();
+                }
+                current = 0;
+                continue;
+            }
+            if (GetTickCount64() < retry) {
+                continue;
+            }
+            HRESULT hr = play(force, current == 0);
+            if (SUCCEEDED(hr)) {
+                current = force;
+            } else {
+                current = 0;
+                retry = GetTickCount64() + 250;
+            }
+            if (!reported_) {
+                reported_ = true;
+                log_line("end stop: %s (0x%08lx)", SUCCEEDED(hr) ? "playing" : "not possible", (unsigned long)hr);
+            }
+        }
+    }
+
+    HRESULT play(LONG force, bool begin)
+    {
+        DWORD magnitude = (DWORD)(force < 0 ? -force : force);
+        DICONDITION spring = {};
+        spring.lOffset = force < 0 ? -10000 : 10000;
+        spring.lPositiveCoefficient = 10000;
+        spring.lNegativeCoefficient = 10000;
+        spring.dwPositiveSaturation = magnitude;
+        spring.dwNegativeSaturation = magnitude;
+
+        DWORD axis = 0;
+        LONG direction = 0;
+        DIEFFECT effect = {};
+        effect.dwSize = sizeof effect;
+        effect.dwFlags = DIEFF_CARTESIAN | DIEFF_OBJECTIDS;
+        effect.dwDuration = INFINITE;
+        effect.dwGain = 10000;
+        effect.dwTriggerButton = DIEB_NOTRIGGER;
+        effect.cAxes = 1;
+        effect.rgdwAxes = &axis;
+        effect.rglDirection = &direction;
+        effect.cbTypeSpecificParams = sizeof spring;
+        effect.lpvTypeSpecificParams = &spring;
+
+        if (!effect_) {
+            HRESULT hr = device_->EnumObjects(&EndStop::find_axis, &axis, DIDFT_AXIS);
+            if (FAILED(hr) || !axis) {
+                return FAILED(hr) ? hr : E_FAIL;
+            }
+            LPDIRECTINPUTEFFECT created = nullptr;
+            hr = device_->CreateEffect(GUID_Spring, &effect, &created, nullptr);
+            if (FAILED(hr)) {
+                return hr;
+            }
+            effect_ = created;
+        }
+        return effect_->SetParameters(&effect, DIEP_TYPESPECIFICPARAMS | (begin ? DIEP_START : 0));
+    }
+};
+
 /* ---- device ------------------------------------------------------------- */
 
 template <bool Wide> class ProxyDevice final : public Api<Wide>::Device {
@@ -411,10 +653,17 @@ template <bool Wide> class ProxyDevice final : public Api<Wide>::Device {
 
 public:
     /* Takes over one reference to the real device. */
-    explicit ProxyDevice(Real *real) : real_(real)
+    explicit ProxyDevice(Real *real) : real_(real), end_stop_(real)
     {
         for (auto &r : ranges_) {
             r = ffbw::kDefaultRange;
+        }
+        DIPROPGUIDANDPATH path = {};
+        path.diph.dwSize = sizeof path;
+        path.diph.dwHeaderSize = sizeof path.diph;
+        path.diph.dwHow = DIPH_DEVICE;
+        if (SUCCEEDED(real_->GetProperty(DIPROP_GUIDANDPATH, &path.diph))) {
+            SetEnvironmentVariableW(LB_PATH_VARIABLE, path.wszPath); /* for the Logitech SDK bridge */
         }
     }
 
@@ -450,6 +699,7 @@ public:
     {
         LONG refs = InterlockedDecrement(&refs_);
         if (refs == 0) {
+            end_stop_.stop();
             real_->Release();
             delete this;
         }
@@ -460,8 +710,19 @@ public:
     HRESULT STDMETHODCALLTYPE GetCapabilities(LPDIDEVCAPS caps) override
     {
         HRESULT hr = real_->GetCapabilities(caps);
+        TRACE_CALL("GetCapabilities", hr, 0);
+        if (SUCCEEDED(hr) && caps) {
+            static LONG once;
+            if (!InterlockedExchange(&once, 1)) {
+                log_line("wheel has %lu axes, %lu buttons, %lu POVs, flags 0x%lx", caps->dwAxes, caps->dwButtons,
+                         caps->dwPOVs, caps->dwFlags);
+            }
+        }
         if (SUCCEEDED(hr) && caps) {
             caps->dwDevType = kDevType;
+            caps->dwAxes = 4; /* wheel, accelerator, brake, clutch */
+            caps->dwButtons = ffbw::kG29Buttons;
+            caps->dwPOVs = 1;
         }
         return hr;
     }
@@ -477,6 +738,7 @@ public:
 
     HRESULT STDMETHODCALLTYPE GetProperty(REFGUID prop, LPDIPROPHEADER header) override
     {
+        TRACE_CALL("GetProperty", (HRESULT)(size_t)&prop, 0);
         if (!header) {
             return real_->GetProperty(prop, header);
         }
@@ -494,7 +756,11 @@ public:
 
         HRESULT hr = real_->GetProperty(prop, header);
         if (is_prop(prop, DIPROP_GUIDANDPATH) && SUCCEEDED(hr) && header->dwSize >= sizeof(DIPROPGUIDANDPATH)) {
-            disguise_path(reinterpret_cast<DIPROPGUIDANDPATH *>(header)->wszPath);
+            /* Not disguised: games compare it with LogiGetDevicePath() and with what Windows lists. */
+            static LONG once;
+            if (!InterlockedExchange(&once, 1)) {
+                log_line("device path: %ls", reinterpret_cast<DIPROPGUIDANDPATH *>(header)->wszPath);
+            }
         }
         if (is_prop(prop, DIPROP_RANGE) && FAILED(hr) && header->dwSize >= sizeof(DIPROPRANGE)) {
             int axis = axis_for(header);
@@ -528,6 +794,12 @@ public:
                 }
             }
         }
+        if (FAILED(hr) && header && (is_prop(prop, DIPROP_DEADZONE) || is_prop(prop, DIPROP_SATURATION))) {
+            int axis = axis_for(header);
+            if (axis == ffbw::kG29GasAxis || axis == ffbw::kClutchAxis) {
+                hr = DI_OK; /* the wheel lacks this axis */
+            }
+        }
         return hr;
     }
 
@@ -548,6 +820,7 @@ public:
             hr = real_->SetDataFormat(&relaxed);
             log_line("SetDataFormat needed optional objects: %s", SUCCEEDED(hr) ? "ok" : "still failed");
         }
+        TRACE_CALL("SetDataFormat", hr, format ? format->dwFlags : 0);
         if (SUCCEEDED(hr)) {
             remember_format(format);
         }
@@ -557,8 +830,11 @@ public:
     HRESULT STDMETHODCALLTYPE GetDeviceState(DWORD size, LPVOID data) override
     {
         HRESULT hr = real_->GetDeviceState(size, data);
+        TRACE_CALL("GetDeviceState", hr, size);
+        watch_sdk_dll();
         if (SUCCEEDED(hr) && data) {
-            overlay(static_cast<uint8_t *>(data), size);
+            bool from_tool = overlay(static_cast<uint8_t *>(data), size);
+            TRACE_CALL("values from FfbWheel.exe", from_tool ? S_OK : S_FALSE, size);
         }
         return hr;
     }
@@ -572,6 +848,7 @@ public:
 
         std::vector<uint8_t> now(format_size_);
         HRESULT hr = real_->GetDeviceState(format_size_, now.data());
+        TRACE_CALL("GetDeviceData", hr, *count);
         if (FAILED(hr) || !overlay(now.data(), format_size_)) {
             return real_->GetDeviceData(object_size, data, count, flags);
         }
@@ -616,22 +893,84 @@ public:
     HRESULT STDMETHODCALLTYPE Acquire() override
     {
         previous_.clear();
-        return real_->Acquire();
+        HRESULT hr = real_->Acquire();
+        TRACE_CALL("Acquire", hr, 0);
+        log_modules();
+        check_sdk_entry();
+        if (hr == DI_OK) { /* S_FALSE: was acquired already */
+            end_stop_.restart();
+            end_stop_.start();
+        }
+        return hr;
     }
 
     /* Everything else goes straight to the wheel, force feedback included. */
     HRESULT STDMETHODCALLTYPE EnumObjects(typename A::EnumObjectsCallback callback, LPVOID ref, DWORD flags) override
     {
-        return real_->EnumObjects(callback, ref, flags);
+        if (!callback) {
+            return real_->EnumObjects(callback, ref, flags);
+        }
+        ObjectsContext context = {callback, ref, this, false, 0};
+        HRESULT hr = real_->EnumObjects(&ProxyDevice::enum_object, &context, flags);
+        TRACE_CALL("EnumObjects", hr, flags);
+        if (FAILED(hr) || context.stopped || (flags & ~(DWORD)(DIDFT_AXIS | DIDFT_BUTTON))) {
+            return hr;
+        }
+
+        /* What a G29 has and this wheel lacks: the clutch and one more button. */
+        if (flags == DIDFT_ALL || (flags & DIDFT_ABSAXIS)) {
+            typename A::ObjectInstance clutch;
+            missing_object(&clutch, GUID_Slider, DIDFT_ABSAXIS | DIDFT_MAKEINSTANCE(ffbw::kClutchAxis), L"Clutch");
+            if (callback(&clutch, ref) == DIENUM_STOP) {
+                return hr;
+            }
+        }
+        if (flags == DIDFT_ALL || (flags & DIDFT_PSHBUTTON)) {
+            for (int i = context.buttons; i < ffbw::kG29Buttons; i++) {
+                wchar_t name[16];
+                swprintf(name, 16, L"Button %d", i);
+                typename A::ObjectInstance button;
+                missing_object(&button, GUID_Button, DIDFT_PSHBUTTON | DIDFT_MAKEINSTANCE(i), name);
+                if (callback(&button, ref) == DIENUM_STOP) {
+                    return hr;
+                }
+            }
+        }
+        return hr;
     }
-    HRESULT STDMETHODCALLTYPE Unacquire() override { return real_->Unacquire(); }
-    HRESULT STDMETHODCALLTYPE SetEventNotification(HANDLE event) override { return real_->SetEventNotification(event); }
+    HRESULT STDMETHODCALLTYPE Unacquire() override
+    {
+        HRESULT hr = real_->Unacquire();
+        TRACE_CALL("Unacquire", hr, 0);
+        return hr;
+    }
+    HRESULT STDMETHODCALLTYPE SetEventNotification(HANDLE event) override
+    {
+        HRESULT hr = real_->SetEventNotification(event);
+        TRACE_CALL("SetEventNotification", hr, event != nullptr);
+        return hr;
+    }
     HRESULT STDMETHODCALLTYPE SetCooperativeLevel(HWND window, DWORD flags) override
     {
-        return real_->SetCooperativeLevel(window, flags);
+        HRESULT hr = real_->SetCooperativeLevel(window, flags);
+        TRACE_CALL("SetCooperativeLevel", hr, flags);
+        return hr;
     }
     HRESULT STDMETHODCALLTYPE GetObjectInfo(typename A::ObjectInstance *info, DWORD object, DWORD how) override
     {
+        int axis = -1;
+        if (how == DIPH_BYID && (object & DIDFT_AXIS)) {
+            axis = (int)DIDFT_GETINSTANCE(object);
+        } else if (how == DIPH_BYOFFSET) {
+            axis = axis_at(object);
+        }
+        if (axis == ffbw::kG29GasAxis) {
+            HRESULT hr = real_->GetObjectInfo(info, DIDFT_ABSAXIS | DIDFT_MAKEINSTANCE(ffbw::kWheelGasAxis), DIPH_BYID);
+            if (SUCCEEDED(hr) && info) {
+                disguise_object(info);
+            }
+            return hr;
+        }
         return real_->GetObjectInfo(info, object, how);
     }
     HRESULT STDMETHODCALLTYPE RunControlPanel(HWND owner, DWORD flags) override
@@ -645,7 +984,9 @@ public:
     HRESULT STDMETHODCALLTYPE CreateEffect(REFGUID guid, LPCDIEFFECT effect, LPDIRECTINPUTEFFECT *out,
                                            LPUNKNOWN outer) override
     {
-        return real_->CreateEffect(guid, effect, out, outer);
+        HRESULT hr = real_->CreateEffect(guid, effect, out, outer);
+        TRACE_CALL("CreateEffect", hr, guid.Data1);
+        return hr;
     }
     HRESULT STDMETHODCALLTYPE EnumEffects(typename A::EnumEffectsCallback callback, LPVOID ref, DWORD type) override
     {
@@ -661,15 +1002,33 @@ public:
     }
     HRESULT STDMETHODCALLTYPE SendForceFeedbackCommand(DWORD command) override
     {
-        return real_->SendForceFeedbackCommand(command);
+        HRESULT hr = real_->SendForceFeedbackCommand(command);
+        if (command == DISFFC_RESET || command == DISFFC_STOPALL) {
+            end_stop_.restart();
+        }
+        return hr;
     }
     HRESULT STDMETHODCALLTYPE EnumCreatedEffectObjects(LPDIENUMCREATEDEFFECTOBJECTSCALLBACK callback, LPVOID ref,
                                                        DWORD flags) override
     {
-        return real_->EnumCreatedEffectObjects(callback, ref, flags);
+        if (!callback) {
+            return real_->EnumCreatedEffectObjects(callback, ref, flags);
+        }
+        CreatedEffects context = {callback, ref, &end_stop_};
+        return real_->EnumCreatedEffectObjects(&ProxyDevice::created_effect, &context, flags);
     }
-    HRESULT STDMETHODCALLTYPE Escape(LPDIEFFESCAPE escape) override { return real_->Escape(escape); }
-    HRESULT STDMETHODCALLTYPE Poll() override { return real_->Poll(); }
+    HRESULT STDMETHODCALLTYPE Escape(LPDIEFFESCAPE escape) override
+    {
+        HRESULT hr = real_->Escape(escape);
+        TRACE_CALL("Escape", hr, 0);
+        return hr;
+    }
+    HRESULT STDMETHODCALLTYPE Poll() override
+    {
+        HRESULT hr = real_->Poll();
+        TRACE_CALL("Poll", hr, 0);
+        return hr;
+    }
     HRESULT STDMETHODCALLTYPE SendDeviceData(DWORD size, LPCDIDEVICEOBJECTDATA data, LPDWORD count,
                                              DWORD flags) override
     {
@@ -702,6 +1061,7 @@ public:
 
 private:
     Real *real_;
+    EndStop<Wide> end_stop_;
     LONG refs_ = 1;
     std::vector<ffbw::Mapping> mappings_;
     DWORD format_size_ = 0;
@@ -744,6 +1104,10 @@ private:
     int axis_for(LPCDIPROPHEADER header)
     {
         DWORD offset;
+        if (header->dwHow == DIPH_BYID && (header->dwObj & DIDFT_AXIS)) {
+            int axis = (int)DIDFT_GETINSTANCE(header->dwObj);
+            return axis < ffbw::kAxes ? axis : -1;
+        }
         if (header->dwHow == DIPH_BYOFFSET) {
             offset = header->dwObj;
         } else if (header->dwHow == DIPH_BYID || header->dwHow == DIPH_BYUSAGE) {
@@ -756,12 +1120,96 @@ private:
         } else {
             return -1;
         }
+        return axis_at(offset);
+    }
+
+    int axis_at(DWORD offset) const
+    {
         for (const auto &m : mappings_) {
             if (m.kind == ffbw::Kind::Axis && m.offset == offset) {
                 return m.index;
             }
         }
         return -1;
+    }
+
+    /* Offset of an axis or button in the game's format, or where DIJOYSTATE2 has it. */
+    DWORD offset_of(ffbw::Kind kind, int index) const
+    {
+        for (const auto &m : mappings_) {
+            if (m.kind == kind && m.index == index) {
+                return m.offset;
+            }
+        }
+        return kind == ffbw::Kind::Axis ? index * 4 : (DWORD)ffbw::kButtonOffset + index;
+    }
+
+    struct ObjectsContext {
+        typename A::EnumObjectsCallback callback;
+        LPVOID ref;
+        const ProxyDevice *device;
+        bool stopped;
+        int buttons;
+    };
+
+    static BOOL CALLBACK enum_object(const typename A::ObjectInstance *object, LPVOID ref)
+    {
+        auto *context = static_cast<ObjectsContext *>(ref);
+        if (object->dwType & DIDFT_AXIS) {
+            int axis = (int)DIDFT_GETINSTANCE(object->dwType);
+            if (axis != 0 && axis != ffbw::kWheelGasAxis && axis != ffbw::kBrakeAxis) {
+                return DIENUM_CONTINUE; /* the wheel reports unused axes a G29 does not have */
+            }
+        }
+        typename A::ObjectInstance copy = {};
+        memcpy(&copy, object, object->dwSize < sizeof copy ? object->dwSize : sizeof copy);
+        if (copy.dwType & DIDFT_BUTTON) {
+            int next = (int)DIDFT_GETINSTANCE(copy.dwType) + 1;
+            context->buttons = next > context->buttons ? next : context->buttons;
+        }
+        context->device->disguise_object(&copy);
+        BOOL result = context->callback(&copy, context->ref);
+        context->stopped = result == DIENUM_STOP;
+        return result;
+    }
+
+    /* The accelerator is the Z axis on this wheel but the Y axis on a G29. */
+    void disguise_object(typename A::ObjectInstance *object) const
+    {
+        if (!(object->dwType & DIDFT_AXIS) || DIDFT_GETINSTANCE(object->dwType) != ffbw::kWheelGasAxis) {
+            return;
+        }
+        object->guidType = GUID_YAxis;
+        object->dwType = (object->dwType & ~(DWORD)DIDFT_INSTANCEMASK) | DIDFT_MAKEINSTANCE(ffbw::kG29GasAxis);
+        object->dwOfs = offset_of(ffbw::Kind::Axis, ffbw::kG29GasAxis);
+        A::set_name(object->tszName, L"Accelerator");
+        if (object->dwSize >= sizeof *object && object->wUsagePage == 0x01) {
+            object->wUsage = 0x31; /* Y */
+        }
+    }
+
+    void missing_object(typename A::ObjectInstance *object, const GUID &guid, DWORD type, const wchar_t *name) const
+    {
+        *object = {};
+        object->dwSize = sizeof *object;
+        object->guidType = guid;
+        object->dwType = type;
+        object->dwOfs = offset_of(type & DIDFT_AXIS ? ffbw::Kind::Axis : ffbw::Kind::Button, (int)DIDFT_GETINSTANCE(type));
+        object->dwFlags = type & DIDFT_AXIS ? DIDOI_ASPECTPOSITION : 0;
+        A::set_name(object->tszName, name);
+    }
+
+    /* Games must not see (and release) the adapter's own effect. */
+    struct CreatedEffects {
+        LPDIENUMCREATEDEFFECTOBJECTSCALLBACK callback;
+        LPVOID ref;
+        const EndStop<Wide> *end_stop;
+    };
+
+    static BOOL CALLBACK created_effect(LPDIRECTINPUTEFFECT effect, LPVOID ref)
+    {
+        auto *context = static_cast<CreatedEffects *>(ref);
+        return context->end_stop->owns(effect) ? DIENUM_CONTINUE : context->callback(effect, context->ref);
     }
 
     /* Puts the wheel's state from FfbWheel.exe into a buffer in the game's format. */
@@ -773,6 +1221,13 @@ private:
         uint8_t state[ffbw::kStateSize];
         if (!g_bridge.read(state)) {
             return false;
+        }
+        for (int i = 0; i < ffbw::kButtons; i++) {
+            if (state[ffbw::kButtonOffset + i]) {
+                static CallTrace pressed;
+                trace_call(pressed, "button given to the game", i, 0);
+                break;
+            }
         }
         ffbw::apply(mappings_.data(), mappings_.size(), state, ranges_, buffer, size);
         return true;
@@ -828,6 +1283,7 @@ public:
     HRESULT STDMETHODCALLTYPE CreateDevice(REFGUID guid, typename A::Device **out, LPUNKNOWN outer) override
     {
         HRESULT hr = real_->CreateDevice(guid, out, outer);
+        TRACE_CALL("CreateDevice", hr, guid.Data1);
         if (SUCCEEDED(hr) && out && *out && !outer) {
             *out = maybe_wrap<Wide>(*out);
         }
@@ -837,6 +1293,7 @@ public:
     HRESULT STDMETHODCALLTYPE EnumDevices(DWORD type, typename A::EnumDevicesCallback callback, LPVOID ref,
                                           DWORD flags) override
     {
+        TRACE_CALL("EnumDevices type/flags", (HRESULT)type, flags);
         if (!callback || !g_config.enabled) {
             return real_->EnumDevices(type, callback, ref, flags);
         }

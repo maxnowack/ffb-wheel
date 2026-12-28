@@ -92,21 +92,30 @@ public sealed class LogiForceTranslator
     public const int FirstEffectId = 200;
     public const int CollisionDurationMs = 150;
 
-    private const int SpringId = FirstEffectId;
-    private const int ConstantId = FirstEffectId + 1;
-    private const int DamperId = FirstEffectId + 2;
+    public const int SpringId = FirstEffectId;
+    public const int ConstantId = FirstEffectId + 1;
+    public const int DamperId = FirstEffectId + 2;
     private const int DirtRoadId = FirstEffectId + 3;
     private const int BumpyRoadId = FirstEffectId + 4;
     private const int SurfaceId = FirstEffectId + 5;
-    private const int SoftstopId = FirstEffectId + 6;
-    private const int SideCollisionId = FirstEffectId + 7;
-    private const int FrontalCollisionId = FirstEffectId + 8;
+    public const int SoftstopId = FirstEffectId + 6;
+    public const int SideCollisionId = FirstEffectId + 7;
+    public const int FrontalCollisionId = FirstEffectId + 8;
 
     private readonly Action<FfbCommand> _send;
+    private readonly Func<double> _rangeRatio;
     private readonly Dictionary<int, (FfbEffectType Type, FfbCommand Parameters)> _active = [];
     private LogiForceState? _last;
 
-    public LogiForceTranslator(Action<FfbCommand> send) => _send = send;
+    /// <param name="rangeRatio">
+    /// The rotation the game uses divided by the wheel's own. The game places the center of a spring
+    /// within its own range, the wheel within its full rotation.
+    /// </param>
+    public LogiForceTranslator(Action<FfbCommand> send, Func<double>? rangeRatio = null)
+    {
+        _send = send;
+        _rangeRatio = rangeRatio ?? (() => 1);
+    }
 
     public IReadOnlyCollection<int> ActiveEffects => _active.Keys;
 
@@ -125,10 +134,13 @@ public sealed class LogiForceTranslator
         int Scale(int percent, double factor = 1) =>
             (int)Math.Round(Math.Clamp(percent * 100 * factor * gain, -10000, 10000));
 
+        // The SDK follows DirectInput: a positive force comes from the right, so it pushes left.
+        // Commands mean right with a positive value, hence the minus for constant forces below.
+        // The wrong sign turns the self-centering of a car into a force that rips the wheel outwards.
         var springFactor = s.SpringGain / 100.0
                            * (s.SlipperyRoadActive ? Math.Clamp(100 - s.SlipperyRoadMagnitude, 0, 100) / 100.0 : 1);
         Want(SpringId, FfbEffectType.Spring, s.SpringActive && !s.Airborne
-            ? Condition(SpringId, s.SpringOffset * 100, Scale(s.SpringCoefficient, springFactor),
+            ? Condition(SpringId, (int)Math.Round(s.SpringOffset * 100 * _rangeRatio()), Scale(s.SpringCoefficient, springFactor),
                 Math.Clamp(s.SpringSaturation, 0, 100) * 100, 0)
             : null);
 
@@ -137,7 +149,7 @@ public sealed class LogiForceTranslator
             : null);
 
         Want(ConstantId, FfbEffectType.Constant, s.ConstantActive
-            ? new FfbSetConstant(ConstantId, Scale(s.ConstantMagnitude))
+            ? new FfbSetConstant(ConstantId, -Scale(s.ConstantMagnitude))
             : null);
 
         Want(DirtRoadId, FfbEffectType.Sine, s.DirtRoadActive
@@ -168,7 +180,7 @@ public sealed class LogiForceTranslator
         if (last is not null && s.SideCollisionCount != last.SideCollisionCount)
         {
             Trigger(SideCollisionId, FfbEffectType.Constant,
-                new FfbSetConstant(SideCollisionId, Scale(s.SideCollisionMagnitude)));
+                new FfbSetConstant(SideCollisionId, -Scale(s.SideCollisionMagnitude)));
         }
 
         if (last is not null && s.FrontalCollisionCount != last.FrontalCollisionCount)

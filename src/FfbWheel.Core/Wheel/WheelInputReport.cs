@@ -29,6 +29,23 @@ public sealed record WheelInputReport
 
     public uint Buttons => (uint)(Raw[16] | (Raw[17] << 8) | (Raw[18] << 16));
 
+    /// <summary>The same report with another value for one axis.</summary>
+    public WheelInputReport WithAxis(int index, int value)
+    {
+        var raw = (byte[])Raw.Clone();
+        var bytes = raw.AsSpan(1 + index * 2);
+        if (index <= 1)
+        {
+            BinaryPrimitives.WriteInt16LittleEndian(bytes, (short)Math.Clamp(value, short.MinValue, short.MaxValue));
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes, (ushort)Math.Clamp(value, 0, ushort.MaxValue));
+        }
+
+        return this with { Raw = raw };
+    }
+
     public string ToHex() => Convert.ToHexString(Raw);
 
     /// <summary>Returns null for anything but a complete input report.</summary>

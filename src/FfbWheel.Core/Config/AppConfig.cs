@@ -106,6 +106,15 @@ public sealed record AppConfig
 
     /// <summary>Start the tool together with Windows.</summary>
     public bool StartWithWindows { get; init; }
+
+    /// <summary>Set up known games (see <see cref="Setup.GameSetupPolicy"/>) without being asked.</summary>
+    public bool SetUpGamesAutomatically { get; init; } = true;
+
+    /// <summary>Game folders the tool put DLLs into, so uninstalling can take them out again.</summary>
+    public string[] GameFolders { get; init; } = [];
+
+    /// <summary>Game folders the user removed the DLLs from; they are not set up automatically again.</summary>
+    public string[] SkippedGameFolders { get; init; } = [];
 }
 
 /// <summary>Loads and saves <see cref="AppConfig"/> as JSON.</summary>
@@ -156,5 +165,29 @@ public sealed class ConfigStore
 
     public static string Serialize(AppConfig config) => JsonSerializer.Serialize(config, Options);
 
-    public static AppConfig? Deserialize(string json) => JsonSerializer.Deserialize<AppConfig>(json, Options);
+    public static AppConfig? Deserialize(string json)
+    {
+        var config = JsonSerializer.Deserialize<AppConfig>(json, Options);
+        // The same numbers mean something else since the forces are corrected for the wheel: start over.
+        if (config is null)
+        {
+            return null;
+        }
+
+        var generation = json.Contains($"\"{nameof(FfbSettings.Generation)}\"", StringComparison.OrdinalIgnoreCase)
+            ? config.ForceFeedback.Generation : 0;
+        if (generation == 3)
+        {
+            // 0.7.0: everything the driver has found stays, only pulling away was too weak.
+            var old = config.ForceFeedback;
+            return config with
+            {
+                ForceFeedback = old with { Generation = FfbSettings.CurrentGeneration, RollCentering = Math.Min(old.RollCentering * 1.6, 1) },
+            };
+        }
+
+        return generation >= FfbSettings.CurrentGeneration
+            ? config
+            : config with { ForceFeedback = new FfbSettings { CenteringPercent = config.ForceFeedback.CenteringPercent, RumbleScale = config.ForceFeedback.RumbleScale } };
+    }
 }

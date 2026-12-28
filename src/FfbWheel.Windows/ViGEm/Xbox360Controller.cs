@@ -16,12 +16,14 @@ namespace FfbWheel.Windows.ViGEm;
 public sealed class Xbox360Controller : IVirtualController
 {
     private readonly Func<OutputSettings> _settings;
+    private readonly Func<InputSettings> _input;
     private ViGEmClient? _client;
     private IXbox360Controller? _pad;
 
-    public Xbox360Controller(Func<OutputSettings> settings)
+    public Xbox360Controller(Func<OutputSettings> settings, Func<InputSettings> input)
     {
         _settings = settings;
+        _input = input;
     }
 
     public string Name => "Xbox-360-Controller";
@@ -53,6 +55,8 @@ public sealed class Xbox360Controller : IVirtualController
         _pad.Connect();
     }
 
+    public int? EndStopDegrees => _input().GamepadSteeringDegrees;
+
     public void Update(ControllerState state)
     {
         var pad = _pad;
@@ -63,7 +67,9 @@ public sealed class Xbox360Controller : IVirtualController
 
         var settings = _settings();
 
-        pad.SetAxisValue(Xbox360Axis.LeftThumbX, (short)Math.Clamp(Math.Round(state.Steering * 32767), -32768, 32767));
+        var input = _input();
+        var steering = SteeringRange.Scale(state.Steering, input.WheelDegrees, input.GamepadSteeringDegrees);
+        pad.SetAxisValue(Xbox360Axis.LeftThumbX, (short)Math.Round(steering * 32767));
         pad.SetSliderValue(Xbox360Slider.RightTrigger, (byte)Math.Round(state.Gas * 255));
         pad.SetSliderValue(Xbox360Slider.LeftTrigger, (byte)Math.Round(state.Brake * 255));
 

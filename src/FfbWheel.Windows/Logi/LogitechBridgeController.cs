@@ -15,6 +15,7 @@ namespace FfbWheel.Windows.Logi;
 public sealed class LogitechBridgeController : IVirtualController
 {
     private readonly Func<int[]> _buttonMap;
+    private readonly Func<InputSettings> _input;
     private readonly Action<string> _log;
     private MemoryMappedFile? _file;
     private MemoryMappedViewAccessor? _view;
@@ -22,9 +23,13 @@ public sealed class LogitechBridgeController : IVirtualController
     private CancellationTokenSource? _stop;
     private Thread? _poller;
     private readonly Lock _lock = new();
+    private readonly List<FfbCommand> _pending = [];
+    private bool _polling;
+    private const int PollIntervalMs = 2;
 
-    public LogitechBridgeController(Func<int[]> buttonMap, Action<string>? log = null)
+    public LogitechBridgeController(Func<int[]> buttonMap, Func<InputSettings> input, Action<string>? log = null)
     {
+        _input = input;
         _buttonMap = buttonMap;
         _log = log ?? (_ => { });
     }
@@ -43,7 +48,8 @@ public sealed class LogitechBridgeController : IVirtualController
     {
         _file = MemoryMappedFile.CreateOrOpen(LogiBridgeLayout.MapName, LogiBridgeLayout.Size);
         _view = _file.CreateViewAccessor(0, LogiBridgeLayout.Size);
-        _session = new LogiBridgeSession(new ViewMemory(_view), _buttonMap, command => ForceFeedback?.Invoke(command));
+        _session = new LogiBridgeSession(new ViewMemory(_view), _buttonMap, Send,
+            rangeRatio: () => Math.Min(_input().GameSteeringDegrees / (double)Math.Max(_input().WheelDegrees, 1), 1));
         _session.GameActiveChanged += active =>
         {
             var pid = _session.GameProcessId;
@@ -71,8 +77,23 @@ public sealed class LogitechBridgeController : IVirtualController
         _poller.Start();
     }
 
+    public int? EndStopDegrees => _input().GameSteeringDegrees;
+
+    public bool TakeEndStop(int force)
+    {
+        lock (_lock)
+        {
+            return _session?.TakeEndStop(force) ?? true;
+        }
+    }
+
     public void Update(ControllerState state)
     {
+        var input = _input();
+        state = state with
+        {
+            Steering = SteeringRange.Scale(state.Steering, input.WheelDegrees, input.GameSteeringDegrees),
+        };
         lock (_lock)
         {
             _session?.WriteInput(state);
@@ -95,19 +116,60 @@ public sealed class LogitechBridgeController : IVirtualController
         _file = null;
     }
 
+    /// <summary>While polling, forces wait until the lock is released: writing to the wheel takes time.</summary>
+    private void Send(FfbCommand command)
+    {
+        if (_polling)
+        {
+            _pending.Add(command);
+        }
+        else
+        {
+            ForceFeedback?.Invoke(command);
+        }
+    }
+
     private void PollLoop(CancellationToken token)
     {
-        while (!token.WaitHandle.WaitOne(10))
+        using var wait = new HighResolutionWait();
+        while (!token.IsCancellationRequested)
         {
+            wait.Wait(PollIntervalMs);
             try
             {
+                var active = false;
+                var rpm = 0;
                 lock (_lock)
                 {
-                    _session?.Poll();
+                    if (token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    _polling = true;
+                    try
+                    {
+                        _session?.Poll();
+                        active = _session?.GameActive ?? false;
+                        rpm = _session?.Rpm ?? 0;
+                    }
+                    finally
+                    {
+                        _polling = false;
+                    }
                 }
+
+                foreach (var command in _pending)
+                {
+                    ForceFeedback?.Invoke(command);
+                }
+
+                _pending.Clear();
+                ForceFeedback?.Invoke(new FfbTick(active, rpm));
             }
             catch (Exception ex)
             {
+                _pending.Clear();
                 _log($"Logitech-Brücke: {ex.Message}");
                 token.WaitHandle.WaitOne(1000);
             }

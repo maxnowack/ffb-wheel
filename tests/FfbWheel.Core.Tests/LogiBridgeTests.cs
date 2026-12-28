@@ -81,7 +81,15 @@ public class LogiForceTranslatorTests
     public void Gains_from_the_game_scale_forces()
     {
         _translator.Apply(new LogiForceState { ConstantActive = true, ConstantMagnitude = -80, OverallGain = 50 });
-        Assert.Contains(new FfbSetConstant(201, -4000), _sent);
+        Assert.Contains(new FfbSetConstant(201, 4000), _sent);
+    }
+
+    /// <summary>A game that centers the wheel sends a positive force while it is turned right.</summary>
+    [Fact]
+    public void Positive_constant_force_pushes_left()
+    {
+        _translator.Apply(new LogiForceState { ConstantActive = true, ConstantMagnitude = 30 });
+        Assert.Contains(new FfbSetConstant(201, -3000), _sent);
     }
 
     [Fact]
@@ -94,14 +102,14 @@ public class LogiForceTranslatorTests
         Assert.Equal(
         [
             new FfbCreateEffect(207, FfbEffectType.Constant),
-            new FfbSetConstant(207, 6000),
+            new FfbSetConstant(207, -6000),
             new FfbSetEffect(207, FfbEffectType.Constant, LogiForceTranslator.CollisionDurationMs, 0, 255, 1),
             new FfbOperate(207, FfbEffectOperation.Start, 1),
         ], _sent);
 
         _sent.Clear();
         _translator.Apply(new LogiForceState { SideCollisionCount = 5, SideCollisionMagnitude = -30 });
-        Assert.Equal(new FfbSetConstant(207, -3000), _sent[0]);
+        Assert.Equal(new FfbSetConstant(207, 3000), _sent[0]);
         Assert.DoesNotContain(_sent, c => c is FfbCreateEffect);
     }
 
@@ -225,7 +233,7 @@ public class LogiBridgeSessionTests
 
     /// <summary>Game → bridge → WheelService → force reports on the (simulated) wheel.</summary>
     [Fact]
-    public void Game_spring_reaches_the_wheel()
+    public void Soft_stop_of_the_game_reaches_the_wheel()
     {
         var wheel = new WheelServiceTests.SimulatedWheel();
         var bridge = new BridgeController(_memory, () => _now);
@@ -233,12 +241,12 @@ public class LogiBridgeSessionTests
         service.Start();
         WheelServiceTests.WaitUntil(() => service.State == WheelConnectionState.Connected, "connect");
 
-        GameWrites((LogiForceField.SpringActive, 1), (LogiForceField.SpringCoefficient, 100), (LogiForceField.SpringSaturation, 100));
+        GameWrites((LogiForceField.SoftstopActive, 1), (LogiForceField.SoftstopRange, 50));
         GameUpdates();
         bridge.Poll();
 
         // Condition with full spring strength, then start on the block the wheel handed out.
-        WheelServiceTests.WaitUntil(() => wheel.Written.Contains("030100000010271027102710270000"), "condition");
+        WheelServiceTests.WaitUntil(() => wheel.Written.Contains("030100000010271027102710278813"), "condition");
         WheelServiceTests.WaitUntil(() => wheel.Written.Contains("0A010101"), "play");
     }
 

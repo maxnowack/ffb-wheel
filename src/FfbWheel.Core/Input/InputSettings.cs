@@ -72,6 +72,23 @@ public sealed record InputSettings
         Source = AxisSource.Rz, Minimum = 0, Maximum = 65535,
     };
 
+    /// <summary>
+    /// Rotation of the wheel from lock to lock, as set with the 270/900 switch on the back of its base.
+    /// </summary>
+    public int WheelDegrees { get; init; } = 900;
+
+    /// <summary>
+    /// Rotation from lock to lock for games that see a Logitech G29 (bridge and adapter). Need for
+    /// Speed is easier to drive with less than the full 900 degrees. Force feedback marks the end.
+    /// </summary>
+    public int GameSteeringDegrees { get; init; } = 540;
+
+    /// <summary>
+    /// Rotation that moves the stick of the virtual Xbox controller from end to end. Games tune
+    /// gamepad steering for a thumb stick, so the full 900 degrees would feel far too slow.
+    /// </summary>
+    public int GamepadSteeringDegrees { get; init; } = 270;
+
     /// <summary>Steering movement around the center that is ignored, 0 .. 0.5.</summary>
     public double SteeringDeadZone { get; init; } = 0.01;
 

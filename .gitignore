@@ -7,3 +7,6 @@ artifacts/
 .DS_Store
 native/logi-bridge/bin/
 native/dinput8-proxy/bin/
+
+# Game files for analysis, never commit
+/local/

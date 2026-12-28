@@ -24,6 +24,12 @@ constexpr uint32_t kAspectPosition = 0x00000100;
 constexpr int kAxes = 8; /* X, Y, Z, Rx, Ry, Rz, slider 0, slider 1 */
 constexpr int kPovs = 4;
 constexpr int kButtons = 128;
+/* Where the FR-TEC wheel and a Logitech G29 differ. */
+constexpr int kWheelGasAxis = 2; /* Z */
+constexpr int kG29GasAxis = 1;   /* Y */
+constexpr int kBrakeAxis = 5;    /* Rz on both */
+constexpr int kClutchAxis = 6;   /* slider 0 */
+constexpr int kG29Buttons = 25;
 constexpr size_t kStateSize = 272; /* DIJOYSTATE2 */
 constexpr size_t kPovOffset = 32;
 constexpr size_t kButtonOffset = 48;

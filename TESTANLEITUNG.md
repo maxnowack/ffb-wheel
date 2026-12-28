@@ -1,34 +1,51 @@
-# FR-TEC FR-Force – Testanleitung für Windows
+# FFB Wheel – Installation und Test unter Windows
 
-Am Mac ist das Lenkrad geprüft. Offen ist Windows, in dieser Reihenfolge:
+## 1. Installieren
 
-## 1. Lenkrad ohne Tool
+1. Schalter auf der Rückseite des Lenkrads auf **900°**, Lenkrad anstecken, Spiele beenden.
+2. `FfbWheel-Setup.exe` starten. Warnt Windows („Der Computer wurde durch Windows geschützt“):
+   *Weitere Informationen → Trotzdem ausführen*. Das Programm ist nicht signiert.
+3. **Installieren** klicken, die Administrator-Abfrage bestätigen und warten, bis „Fertig“ erscheint.
 
-1. Anstecken, `joy.cpl` öffnen → „FR-Force Racing Wheel FR-TEC“ → *Eigenschaften*.
-2. Lenkung, Pedale und Tasten müssen reagieren. Gibt es einen Reiter für Kräfte, dort testen.
+Der PC braucht dabei Internet für den Treiber ViGEmBus. Ohne Internet: vorher
+[ViGEmBus_1.22.0_x64_x86_arm64.exe](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0) laden
+und neben `FfbWheel-Setup.exe` legen.
 
-## 2. Tool
+Mehr ist nicht einzustellen. Der Rest dieser Seite ist der Test.
 
-1. `FfbWheel-win-x64.zip` entpacken, `FfbWheel.exe` starten → „Lenkrad verbunden“.
-2. *Live*: Lenkung, Gas, Bremse und Tasten prüfen.
-3. *Force Feedback → Test*: links, rechts, Feder, Vibration. **Das Lenkrad dreht sich von selbst.**
-4. Lenkrad ab- und wieder anstecken.
+## 2. Kurz prüfen
+
+1. Symbol im Infobereich doppelklicken → „Lenkrad verbunden“.
+2. *Live*: Lenkung, Gas, Bremse und Tasten bewegen sich mit.
+3. *Force Feedback → Test*: „Drücken links“ zieht nach links. **Das Lenkrad dreht sich von selbst.**
 
 ## 3. Spiele
 
-Vorab die Ausgabe hiervon aufheben (für Heat genauso):
+**NFS Payback und NFS Heat** einfach starten. Sie sollten ein Logitech G29 mit fertiger Belegung
+sehen. Nach 270° je Seite muss das Lenkrad spürbar dagegendrücken. Wird ein Spiel erst später installiert, richtet das Tool es von selbst ein oder zeigt eine
+Meldung zum Anklicken.
 
-```bat
-ffbwheel-cli.exe scan-game "C:\Program Files\EA Games\Need for Speed Payback"
-```
+**Einmal vor dem ersten Fahren:** Bei beendetem Spiel *Force Feedback → Lenkrad vermessen …*. Das Lenkrad
+dreht sich 45 Sekunden von selbst, nicht anfassen.
 
-**NFS Heat:** Lenkrad im Spiel wählen, Achsen belegen, auf Kräfte achten. Kommen keine:
-*Einstellungen → Auch systemweit eintragen*, Windows neu starten, erneut testen.
+**Fahrgefühl abstimmen (Payback):** Losfahren und Strg+Alt+F1 drücken. Mit jeder Version ein Stück fahren,
+dann Strg+Alt+F1 für „besser“ oder Strg+Alt+F2 für „schlechter“. Strg+Alt+F3 wechselt zum Vergleich auf die
+bisher beste. Das Spiel muss dafür nicht beendet werden.
 
-**NFS Payback:**
-1. *Einstellungen → Spiel einrichten …* → Payback-Ordner. Spiel starten: Es sollte ein G29 erkennen.
-2. Klappt das nicht: *Aus Spiel entfernen …*, dann *DirectInput-Adapter einrichten …*.
-3. Klappt auch das nicht: *Aus Spiel entfernen …* und Ausgabe „Zusätzlich Xbox-360-Controller“.
+Klappt es nicht:
 
-Bitte notieren, was geht, und aus `%LOCALAPPDATA%\FfbWheel\` die Dateien `logi-bridge.log` und
-`dinput8-proxy.log` aufheben.
+- Das Setup meldet „wurde nicht gefunden“: In `setup.log` stehen die durchsuchten Steam-Bibliotheken.
+  Fehlt der richtige Ordner, im Tool *Einstellungen → Spiel einrichten …* wählen. Den Ordner zeigt Steam
+  unter *Rechtsklick aufs Spiel → Verwalten → Lokale Dateien durchsuchen*.
+- Lenkrad wird erkannt, reagiert aber falsch: *Einstellungen → Aus Spiel entfernen …* und erneut testen.
+- Lenkrad wird gar nicht angenommen: *Einstellungen → Ausgabe* „Zusätzlich Xbox-360-Controller“.
+  Das geht in jedem Spiel mit Gamepad, aber nur mit Vibration statt echtem Force Feedback.
+
+Bitte notieren, was geht, und diese Dateien aufheben:
+
+- die Zip-Datei aus *Force Feedback → Alle Protokolle speichern …*
+
+## 4. Entfernen
+
+*Windows-Einstellungen → Apps → Installierte Apps → FFB Wheel → Deinstallieren*. Die Spiele bekommen
+ihre Originaldateien zurück. ViGEmBus bleibt als eigener Eintrag stehen.

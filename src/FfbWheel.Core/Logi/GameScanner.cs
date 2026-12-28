@@ -108,8 +108,10 @@ public static class GameScanner
                         pending.Enqueue((entry, item.Depth + 1));
                     }
                 }
-                else if (entry.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-                         || entry.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                else if ((entry.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                          || entry.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                         // Our own DLLs name the Logitech DLLs too and say nothing about the game.
+                         && !File.Exists(entry + FfbWheel.Setup.GameFiles.MarkerSuffix))
                 {
                     yield return entry;
                 }

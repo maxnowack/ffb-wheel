@@ -8,14 +8,14 @@ internal static class Autostart
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "FfbWheel";
 
-    public static void Apply(bool enabled)
+    public static void Apply(bool enabled, string programPath)
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true)
             ?? Registry.CurrentUser.CreateSubKey(RunKey);
 
         if (enabled)
         {
-            key.SetValue(ValueName, $"\"{Environment.ProcessPath}\" --minimized");
+            key.SetValue(ValueName, $"\"{programPath}\" --minimized");
         }
         else if (key.GetValue(ValueName) is not null)
         {

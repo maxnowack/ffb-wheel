@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FfbWheel.Config;
 using FfbWheel.Ffb;
 using FfbWheel.Input;
@@ -41,6 +42,7 @@ public sealed class WheelService : IDisposable
     private Thread? _connectThread;
     private CancellationTokenSource? _stop;
     private WheelInputReport? _lastReport;
+    private PositionGuard _guard = new();
 
     /// <param name="openTransport">Opens the wheel; returns <c>null</c> if it is not plugged in.</param>
     public WheelService(
@@ -92,6 +94,12 @@ public sealed class WheelService : IDisposable
     public event Action<string>? PacketLogged;
 
     public event Action<InputSettings>? CalibrationChanged;
+
+    /// <summary>Raised every few milliseconds while a game drives the wheel through the Logitech interface.</summary>
+    public event Action<ForceSample>? ForceSampled;
+
+    /// <summary>Raised for every force request of a game.</summary>
+    public event Action<FfbCommand>? GameForceReceived;
 
     public event Action<string>? Log;
 
@@ -206,6 +214,33 @@ public sealed class WheelService : IDisposable
         effects.Handle(new FfbOperate(TestEffectId, FfbEffectOperation.Start, 1));
     }
 
+    /// <summary>
+    /// Runs a <see cref="WheelMeasurement"/> and returns its summary. Blocks for about 25 seconds.
+    /// Throws <see cref="InvalidOperationException"/> if no wheel is connected.
+    /// </summary>
+    public string Measure(Action<string> write, CancellationToken cancel)
+    {
+        var effects = _effects ?? throw new InvalidOperationException("Kein Lenkrad verbunden.");
+        StopTest();
+        var measurement = new WheelMeasurement(effects, write, cancel);
+        void OnMoved(WheelInputReport report, ControllerState state) => measurement.Moved(Degrees(report));
+        InputChanged += OnMoved;
+        try
+        {
+            return measurement.Run();
+        }
+        finally
+        {
+            InputChanged -= OnMoved;
+        }
+    }
+
+    private double Degrees(WheelInputReport report)
+    {
+        var settings = _input.Settings;
+        return SteeringRange.Position(report, settings.Steering) * settings.WheelDegrees / 2;
+    }
+
     public void StopTest() => _effects?.Handle(new FfbFreeEffect(TestEffectId));
 
     public void Dispose() => Stop();
@@ -275,7 +310,11 @@ public sealed class WheelService : IDisposable
                 }
             }
 
-            token.WaitHandle.WaitOne(TimeSpan.FromSeconds(2));
+            for (var i = 0; i < 8 && !token.IsCancellationRequested; i++)
+            {
+                _effects?.KeepDisabled();
+                token.WaitHandle.WaitOne(250);
+            }
         }
     }
 
@@ -323,6 +362,8 @@ public sealed class WheelService : IDisposable
             _device = device;
             TransportDescription = transport.Description;
             _effects = new FfbEffectManager(device, _config.ForceFeedback, message => Log?.Invoke(message));
+            _guard = new PositionGuard();
+            _effects.Sampled += sample => ForceSampled?.Invoke(sample);
             device.Start();
             _effects.SetCentering(_config.Output.Mode == OutputMode.Xbox360);
         }
@@ -334,7 +375,7 @@ public sealed class WheelService : IDisposable
     private void DisconnectDeviceLocked()
     {
         var device = _device;
-        _effects?.Clear();
+        _effects?.Close();
         _device = null;
         _effects = null;
         _lastReport = null;
@@ -343,13 +384,46 @@ public sealed class WheelService : IDisposable
         foreach (var controller in _connectedControllers)
         {
             controller.Update(ControllerState.Neutral);
+            controller.TakeEndStop(0);
         }
+    }
+
+    /// <summary>Raised when the wheel corrected its position by itself, with the number of times so far.</summary>
+    public event Action<int>? PositionJumped;
+
+    private WheelInputReport Steady(WheelInputReport report)
+    {
+        var settings = _input.Settings;
+        var steering = settings.Steering;
+        if (steering.Source == AxisSource.None)
+        {
+            return report;
+        }
+
+        var jumps = _guard.Jumps;
+        _guard.Filter(Degrees(report), Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency);
+        if (_guard.Jumps != jumps)
+        {
+            PositionJumped?.Invoke(_guard.Jumps);
+        }
+
+        if (_guard.Offset == 0)
+        {
+            return report;
+        }
+
+        var axis = (int)steering.Source - 1;
+        var perDegree = (steering.Maximum - steering.Minimum) / (double)settings.WheelDegrees;
+        return report.WithAxis(axis, report.Axis(axis) + (int)Math.Round(_guard.Offset * perDegree));
     }
 
     private void OnInput(WheelInputReport report)
     {
+        report = Steady(report);
         _lastReport = report;
+        _effects?.Moved(Degrees(report));
         var state = _input.Process(report);
+        _effects?.SetPedals(state.Gas, state.Brake);
         foreach (var controller in ConnectedControllers)
         {
             try
@@ -362,10 +436,41 @@ public sealed class WheelService : IDisposable
             }
         }
 
+        UpdateEndStop(report);
         InputChanged?.Invoke(report, state);
     }
 
-    private void OnForceFeedback(FfbCommand command) => _effects?.Handle(command);
+    /// <summary>Resists at the end of the rotation that games use, which is less than the wheel's own.</summary>
+    private void UpdateEndStop(WheelInputReport report)
+    {
+        var input = _input.Settings;
+        var position = SteeringRange.Position(report, input.Steering);
+        var force = 0;
+        foreach (var controller in ConnectedControllers)
+        {
+            if (controller.EndStopDegrees is not { } limit)
+            {
+                continue;
+            }
+
+            var wanted = SteeringRange.StopForce(position, input.WheelDegrees, limit);
+            if (!controller.TakeEndStop(wanted) && Math.Abs(wanted) > Math.Abs(force))
+            {
+                force = wanted;
+            }
+        }
+
+        _effects?.SetEndStop(force);
+    }
+
+    private void OnForceFeedback(FfbCommand command)
+    {
+        _effects?.Handle(command);
+        if (command is not FfbTick)
+        {
+            GameForceReceived?.Invoke(command);
+        }
+    }
 
     private void OnRumble(byte large, byte small) => _effects?.SetRumble(large, small);
 

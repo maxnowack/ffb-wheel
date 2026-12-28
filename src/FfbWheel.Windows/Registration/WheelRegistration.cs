@@ -63,6 +63,22 @@ public static class WheelRegistration
         key?.DeleteValue("OEMName", throwOnMissingValue: false);
     }
 
+    /// <summary>Writes the machine-wide entry directly. Only for processes that already have admin rights.</summary>
+    public static void WriteForMachine(int buttonCount)
+    {
+        using var key = Registry.LocalMachine.CreateSubKey(OemPath);
+        key.SetValue("OEMData", OemData(buttonCount), RegistryValueKind.Binary);
+        key.SetValue("OEMName", DisplayName, RegistryValueKind.String);
+    }
+
+    /// <summary>Removes the machine-wide entry. Only for processes that already have admin rights.</summary>
+    public static void RemoveForMachine()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(OemPath, writable: true);
+        key?.DeleteValue("OEMData", throwOnMissingValue: false);
+        key?.DeleteValue("OEMName", throwOnMissingValue: false);
+    }
+
     public static bool IsRegisteredForMachine() => IsRegistered(Registry.LocalMachine);
 
     /// <summary>

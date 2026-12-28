@@ -1,4 +1,5 @@
 using FfbWheel.Config;
+using FfbWheel.Ffb;
 using FfbWheel.Input;
 using FfbWheel.Windows.Logi;
 using FfbWheel.Wheel;
@@ -36,7 +37,7 @@ internal sealed class MainForm : Form
     public MainForm(TrayContext app)
     {
         _app = app;
-        Text = "FFB Wheel – FR-TEC FR-Force Racing Wheel";
+        Text = AppInfo.Name;
         Icon = TrayIcons.Create(Color.FromArgb(0, 150, 70));
         StartPosition = FormStartPosition.CenterScreen;
         Size = new Size(640, 640);
@@ -75,7 +76,7 @@ internal sealed class MainForm : Form
             (connected
                 ? $"{service.DeviceInfo}\r\n"
                 : "Lenkrad per USB anstecken und in den PC-Modus schalten.\r\n") +
-            $"Für Spiele sichtbar als: {string.Join(", ", outputs.Prepend("FR-TEC-Lenkrad (direkt)"))}";
+            $"Für Spiele sichtbar als: {string.Join(", ", outputs.Prepend("Lenkrad (direkt)"))}";
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -182,8 +183,7 @@ internal sealed class MainForm : Form
             AutoSize = true,
             MaximumSize = new Size(560, 0),
             ForeColor = Color.DimGray,
-            Text = "Erste Benutzung: \"Kalibrieren\" unter Einstellungen drücken, dann das Lenkrad einmal " +
-                   "ganz nach links und rechts drehen und beide Pedale ganz durchtreten.",
+            Text = "Alles ist voreingestellt. Der Schalter auf der Rückseite des Lenkrads gehört auf 900°.",
         };
         layout.Controls.Add(hint);
         layout.SetColumnSpan(hint, 2);
@@ -241,6 +241,14 @@ internal sealed class MainForm : Form
         bridge.CheckedChanged += (_, _) =>
             Update(c => c with { Output = c.Output with { LogitechBridge = bridge.Checked } });
         AddRow(layout, "", bridge);
+        var automatic = new CheckBox
+        {
+            Text = "NFS Payback und Heat automatisch einrichten",
+            AutoSize = true,
+            Checked = config.SetUpGamesAutomatically,
+        };
+        automatic.CheckedChanged += (_, _) => Update(c => c with { SetUpGamesAutomatically = automatic.Checked });
+        AddRow(layout, "", automatic);
         var install = new Button { Text = "Spiel einrichten ...", AutoSize = true };
         install.Click += (_, _) => InstallIntoGame();
         var adapter = new Button { Text = "DirectInput-Adapter einrichten ...", AutoSize = true };
@@ -254,6 +262,10 @@ internal sealed class MainForm : Form
             v => Update(c => c with { Input = c.Input with { SteeringDeadZone = v / 100.0 } }));
         AddSlider(layout, "Kurve", 50, 300, config.Input.SteeringCurve * 100, "{0:0} % (100 = linear)",
             v => Update(c => c with { Input = c.Input with { SteeringCurve = v / 100.0 } }));
+        AddSlider(layout, "Heat und Payback", 180, 900, config.Input.GameSteeringDegrees, "{0}° von Anschlag zu Anschlag",
+            v => Update(c => c with { Input = c.Input with { GameSteeringDegrees = v } }));
+        AddSlider(layout, "Xbox-Modus", 180, 900, config.Input.GamepadSteeringDegrees, "{0}° von Anschlag zu Anschlag",
+            v => Update(c => c with { Input = c.Input with { GamepadSteeringDegrees = v } }));
         AddSlider(layout, "Empfindlichkeit", 50, 300, config.Input.SteeringSensitivity * 100, "{0} %",
             v => Update(c => c with { Input = c.Input with { SteeringSensitivity = v / 100.0 } }));
 
@@ -309,30 +321,99 @@ internal sealed class MainForm : Form
         return page;
     }
 
+    private CheckBox NewForceSwitch()
+    {
+        var enabled = new CheckBox
+        {
+            Text = "Force Feedback einschalten (gilt für alle Spiele)",
+            AutoSize = true,
+            Checked = _app.Config.ForceFeedback.Enabled,
+        };
+        enabled.CheckedChanged += (_, _) => _app.SetForceFeedback(enabled.Checked);
+        void Follow(bool on) => enabled.Checked = on;
+        _app.ForceFeedbackChanged += Follow; // also switched in the tray menu
+        enabled.Disposed += (_, _) => _app.ForceFeedbackChanged -= Follow;
+        return enabled;
+    }
+
     private TabPage BuildForceTab()
     {
         var page = new TabPage("Force Feedback");
         var layout = NewLayout();
         var ffb = _app.Config.ForceFeedback;
+        var tuner = _app.Tuner;
         _loading = true;
 
-        AddSlider(layout, "Gesamtstärke", 0, 100, ffb.Strength * 100, "{0} %",
-            v => Update(c => c with { ForceFeedback = c.ForceFeedback with { Strength = v / 100.0 } }));
-        AddSlider(layout, "Zentrierung (Xbox)", 0, 100, ffb.CenteringPercent, "{0} %",
-            v => Update(c => c with { ForceFeedback = c.ForceFeedback with { CenteringPercent = v } }));
-        AddSlider(layout, "Federkräfte", 0, 200, ffb.SpringScale * 100, "{0} %",
-            v => Update(c => c with { ForceFeedback = c.ForceFeedback with { SpringScale = v / 100.0 } }));
-        AddSlider(layout, "Dämpfung/Reibung", 0, 200, ffb.DamperScale * 100, "{0} %",
-            v => Update(c => c with { ForceFeedback = c.ForceFeedback with { DamperScale = v / 100.0 } }));
-        AddSlider(layout, "Vibration (Xbox)", 0, 200, ffb.RumbleScale * 100, "{0} %",
-            v => Update(c => c with { ForceFeedback = c.ForceFeedback with { RumbleScale = v / 100.0 } }));
+        AddRow(layout, "", NewForceSwitch());
+        var strength = AddSlider(layout, "Gesamtstärke", 0, 100, ffb.Strength * 100, "{0} %",
+            v =>
+            {
+                if (!_loading)
+                {
+                    tuner.Choose(_app.Config.ForceFeedback with { Strength = v / 100.0 });
+                }
+            });
 
-        var invert = new CheckBox { Text = "Kräfte links/rechts umkehren", AutoSize = true, Checked = ffb.InvertForces };
-        invert.CheckedChanged += (_, _) => Update(c => c with
+        AddHeading(layout, "Fahrgefühl finden");
+        var status = new Label { AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(3, 6, 3, 6) };
+        var start = new Button { AutoSize = true };
+        var better = new Button { Text = "Besser", AutoSize = true };
+        var worse = new Button { Text = "Schlechter", AutoSize = true };
+        var compare = new Button { Text = "Vergleichen", AutoSize = true };
+        start.Click += (_, _) =>
         {
-            ForceFeedback = c.ForceFeedback with { InvertForces = invert.Checked },
-        });
-        AddRow(layout, "", invert);
+            if (tuner.Running)
+            {
+                tuner.Stop();
+            }
+            else
+            {
+                tuner.Start();
+            }
+        };
+        better.Click += (_, _) => tuner.Answer(better: true);
+        worse.Click += (_, _) => tuner.Answer(better: false);
+        compare.Click += (_, _) => tuner.Compare();
+        AddWide(layout, status);
+        AddWide(layout, Row(start, better, worse, compare));
+        AddWide(layout, NewHint(
+            "Fahr mit jeder Version ein Stück und sag, ob sie besser oder schlechter ist als die bisher beste. " +
+            "Das Spiel bleibt dabei offen. " + FeelTuner.KeysHint));
+
+        AddHeading(layout, "Eine Version direkt wählen");
+        var versions = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 420 };
+        var presets = FfbTuning.Presets.Append(FfbTuning.Original).ToList();
+        versions.Items.AddRange(presets.Select(p => $"{p.Name}: {p.Description}").ToArray<object>());
+        versions.DropDownWidth = 560;
+        versions.SelectionChangeCommitted += (_, _) =>
+            tuner.Choose(_app.Config.ForceFeedback.Apply(presets[versions.SelectedIndex]));
+        AddWide(layout, versions);
+
+        var text = new TextBox { Width = 420 };
+        var copy = new Button { Text = "Kopieren", AutoSize = true };
+        copy.Click += (_, _) => Clipboard.SetText(FfbTuning.ToText(_app.Config.ForceFeedback));
+        var take = new Button { Text = "Übernehmen", AutoSize = true };
+        take.Click += (_, _) =>
+        {
+            if (FfbTuning.TryParse(text.Text, _app.Config.ForceFeedback, out var feel))
+            {
+                tuner.Choose(feel);
+            }
+            else
+            {
+                MessageBox.Show(this, "Dieser Text ist keine gültige Einstellung. Er beginnt mit FFB2.", "Einstellung übernehmen",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        };
+        AddHeading(layout, "Einstellung als Text");
+        AddWide(layout, text);
+        AddWide(layout, Row(copy, take));
+
+        AddHeading(layout, "Xbox-Modus");
+        AddSlider(layout, "Zentrierung", 0, 100, ffb.CenteringPercent, "{0} %",
+            v => Update(c => c with { ForceFeedback = c.ForceFeedback with { CenteringPercent = v } }));
+        AddSlider(layout, "Vibration", 0, 200, ffb.RumbleScale * 100, "{0} %",
+            v => Update(c => c with { ForceFeedback = c.ForceFeedback with { RumbleScale = v / 100.0 } }));
 
         AddHeading(layout, "Test");
         var tests = new FlowLayoutPanel { AutoSize = true };
@@ -343,24 +424,117 @@ internal sealed class MainForm : Form
         var stop = new Button { Text = "Stopp", AutoSize = true };
         stop.Click += (_, _) => _app.Service.StopTest();
         tests.Controls.Add(stop);
-        layout.Controls.Add(tests);
-        layout.SetColumnSpan(tests, 2);
+        AddWide(layout, tests);
 
-        var hint = new Label
+        var measure = new Button { Text = "Lenkrad vermessen …", AutoSize = true };
+        measure.Click += async (_, _) => await MeasureAsync(measure);
+        var pack = new Button { Text = "Alle Protokolle speichern …", AutoSize = true };
+        pack.Click += (_, _) => SaveLogs();
+        AddWide(layout, Row(measure, pack));
+
+        var invert = new CheckBox { Text = "Kräfte links/rechts umkehren", AutoSize = true, Checked = ffb.InvertForces };
+        invert.CheckedChanged += (_, _) => Update(c => c with
         {
-            AutoSize = true,
-            MaximumSize = new Size(560, 0),
-            ForeColor = Color.DimGray,
-            Text = "\"Drücken links\" muss das Lenkrad nach links ziehen. Wenn nicht: \"Kräfte links/rechts umkehren\" " +
-                   "anhaken. Die Feder sollte das Lenkrad in die Mitte ziehen. Diese Regler gelten für Logitech-Brücke, " +
-                   "Vibration und Tests; Spiele mit eigenem Force Feedback regeln die Stärke selbst.",
-        };
-        layout.Controls.Add(hint);
-        layout.SetColumnSpan(hint, 2);
+            ForceFeedback = c.ForceFeedback with { InvertForces = invert.Checked },
+        });
+        AddWide(layout, invert);
+        AddWide(layout, NewHint(
+            "\"Drücken links\" muss das Lenkrad nach links ziehen. Nur wenn nicht: \"Kräfte links/rechts umkehren\" anhaken."));
+
+        void Refresh()
+        {
+            var feel = _app.Config.ForceFeedback;
+            _loading = true;
+            strength.Value = Math.Clamp((int)Math.Round(feel.Strength * 100), 0, 100);
+            versions.SelectedIndex = presets.FindIndex(p => feel.Apply(p) == feel);
+            _loading = false;
+            text.Text = FfbTuning.ToText(feel);
+            status.Text = tuner.Status;
+            start.Text = tuner.Running ? "Mit der besten aufhören" : "Suche starten";
+            better.Enabled = worse.Enabled = compare.Enabled = tuner.Running;
+        }
+
+        Refresh();
+        tuner.Changed += Refresh;
+        layout.Disposed += (_, _) => tuner.Changed -= Refresh;
 
         _loading = false;
+        page.AutoScroll = true;
         page.Controls.Add(layout);
         return page;
+    }
+
+    private async Task MeasureAsync(Button button)
+    {
+        if (MessageBox.Show(this,
+                "Das Lenkrad dreht sich gleich etwa 45 Sekunden lang von selbst, auch ruckartig.\r\n\r\n" +
+                "Bitte das Spiel beenden, das Lenkrad gut befestigen und nicht anfassen.",
+                "Lenkrad vermessen", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK)
+        {
+            return;
+        }
+
+        button.Enabled = false;
+        button.Text = "Misst …";
+        try
+        {
+            Directory.CreateDirectory(Logs.Folder);
+            var file = Path.Combine(Logs.Folder, $"messung-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+            var result = await Task.Run(() =>
+            {
+                using var writer = TextWriter.Synchronized(new StreamWriter(file));
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+                return _app.Service.Measure(writer.WriteLine, limit.Token);
+            });
+            _app.Log.Add($"Messung: {result}");
+            MessageBox.Show(this, result, "Lenkrad vermessen");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException or IOException)
+        {
+            _app.Log.Add($"Messung abgebrochen: {ex.Message}");
+            MessageBox.Show(this, $"Messung abgebrochen: {ex.Message}", "Lenkrad vermessen");
+        }
+        finally
+        {
+            button.Enabled = true;
+            button.Text = "Lenkrad vermessen …";
+        }
+    }
+
+    private void SaveLogs()
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Alle Protokolle speichern",
+            FileName = $"ffbwheel-protokolle-{DateTime.Now:yyyyMMdd-HHmm}.zip",
+            Filter = "Zip-Datei|*.zip",
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        try
+        {
+            Logs.Pack(dialog.FileName, _app.Config, _app.Log.Snapshot());
+            _app.Log.Add($"Protokolle gespeichert: {dialog.FileName}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"Speichern fehlgeschlagen: {ex.Message}", "Protokolle speichern",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private static Label NewHint(string text) => new()
+    {
+        AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Color.DimGray, Text = text,
+    };
+
+    private static void AddWide(TableLayoutPanel layout, Control control)
+    {
+        layout.Controls.Add(control);
+        layout.SetColumnSpan(control, 2);
     }
 
     private TabPage BuildLogTab()
@@ -437,6 +611,7 @@ internal sealed class MainForm : Form
         }
 
         var ok = GameInstaller.Install(plan);
+        if (ok) _app.RememberGame(plan.Folder, installed: true);
         _app.Log.Add(ok ? $"Logitech-Ersatz-DLL eingerichtet in {plan.Folder}." : $"Einrichten in {plan.Folder} fehlgeschlagen.");
         MessageBox.Show(this,
             ok
@@ -480,7 +655,7 @@ internal sealed class MainForm : Form
         if (!_app.Config.Output.LogitechBridge)
         {
             notes.Add("„Lenkrad als Logitech G29 anbieten“ ist aus: Dann sieht das Spiel die Achsen und " +
-                      "Tasten in der Belegung des FR-TEC statt wie bei einem G29.");
+                      "Tasten in der eigenen Belegung des Lenkrads statt wie bei einem G29.");
         }
 
         var bits = plan.Is64Bit switch { true => "64-bit", false => "32-bit", null => "unbekannt, nehme 64-bit" };
@@ -496,6 +671,7 @@ internal sealed class MainForm : Form
         }
 
         var ok = GameInstaller.InstallProxy(plan);
+        if (ok) _app.RememberGame(plan.Folder, installed: true);
         _app.Log.Add(ok ? $"DirectInput-Adapter eingerichtet in {plan.Folder}." : $"Einrichten in {plan.Folder} fehlgeschlagen.");
         MessageBox.Show(this,
             ok
@@ -524,6 +700,7 @@ internal sealed class MainForm : Form
         }
 
         var ok = folders.All(f => GameInstaller.Uninstall(f!));
+        if (ok) folders.ForEach(f => _app.RememberGame(f!, installed: false));
         MessageBox.Show(this, ok ? "Entfernt, Originaldateien wiederhergestellt." : "Entfernen fehlgeschlagen.",
             "Aus Spiel entfernen", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
     }
@@ -542,12 +719,7 @@ internal sealed class MainForm : Form
             return;
         }
 
-        _app.UpdateConfig(change(_app.Service.Config with
-        {
-            Output = _app.Config.Output,
-            ForceFeedback = _app.Config.ForceFeedback,
-            StartWithWindows = _app.Config.StartWithWindows,
-        }));
+        _app.UpdateConfig(change(_app.Config));
         OnConnectionChanged();
     }
 
@@ -591,7 +763,7 @@ internal sealed class MainForm : Form
         layout.SetColumnSpan(heading, 2);
     }
 
-    private static void AddSlider(
+    private static TrackBar AddSlider(
         TableLayoutPanel layout, string label, int min, int max, double value, string format, Action<int> changed)
     {
         var slider = new TrackBar
@@ -610,5 +782,6 @@ internal sealed class MainForm : Form
             changed(slider.Value);
         };
         AddRow(layout, label, Row(slider, text));
+        return slider;
     }
 }

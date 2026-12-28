@@ -98,6 +98,10 @@ public sealed record FfbOperate(int EffectId, FfbEffectOperation Operation, int 
 
 public sealed record FfbFreeEffect(int EffectId) : FfbCommand;
 
+/// <summary>Sent every few milliseconds to play the shaped steering force of a game.</summary>
+/// <param name="Rpm">Engine speed as the game shows it on the wheel's lights, 0 if unknown.</param>
+public sealed record FfbTick(bool GameActive, int Rpm = 0) : FfbCommand;
+
 public sealed record FfbControl(FfbDeviceControl Control) : FfbCommand;
 
 /// <param name="Gain">0 .. 255</param>

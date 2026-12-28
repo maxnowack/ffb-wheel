@@ -114,7 +114,7 @@ int ScanGame(string? folder)
 int Help()
 {
     Console.WriteLine("""
-        FFB Wheel – Diagnose für das FR-TEC FR-Force Racing Wheel
+        FFB Wheel – Diagnose für Force-Feedback-Lenkräder
 
         Befehle:
           list                    Alle Eingabegeräte (HID) auflisten
@@ -122,6 +122,9 @@ int Help()
           monitor                 Rohdaten und ausgewertete Eingaben live anzeigen (Strg+C beendet)
           learn [datei]           Tasten und Pedale Schritt für Schritt zuordnen
           ffb push <-100..100>    Konstante Kraft für 2 Sekunden (negativ = links)
+          ffb endstop <Grad> [Druck]  Künstlicher Anschlag, optional mit Druck dagegen
+          ffb off <Stärke>        Wie push, aber mit abgeschaltetem Force Feedback
+          ffb reset 0             Alle Effekte im Lenkrad löschen
           ffb sine <0-100> <ms>   Vibration für 2 Sekunden mit Periode in ms
           ffb spring <0-100>      Federeffekt für 5 Sekunden
           ffb damper <0-100>      Dämpfung für 5 Sekunden
@@ -201,10 +204,22 @@ int ForceTest(string[] options)
     using var device = OpenOrExit();
     device.PacketSent += packet => Console.WriteLine($"-> {Convert.ToHexString(packet)}");
     var position = 0;
-    device.InputReceived += report => position = report.Axis(0);
-    device.Start();
-
     var effects = new FfbEffectManager(device, new FfbSettings { Strength = 1.0 }, Console.WriteLine);
+    var limit = kind == "endstop" ? value : 0;
+    int farthest = 0, reports = 0;
+    var track = new System.Collections.Concurrent.ConcurrentQueue<(long Time, int Position)>();
+    device.InputReceived += report =>
+    {
+        position = report.Axis(0);
+        reports++;
+        if (limit > 0)
+        {
+            farthest = Math.Max(farthest, Math.Abs(position));
+            track.Enqueue((Environment.TickCount64, position));
+            effects.SetEndStop(SteeringRange.StopForce(position / 32767.0, 900, limit));
+        }
+    };
+    device.Start();
 
     const int id = 1;
     var duration = TimeSpan.FromSeconds(2);
@@ -215,6 +230,25 @@ int ForceTest(string[] options)
             effects.Handle(new FfbSetConstant(id, value * 100));
             effects.Handle(new FfbSetEffect(id, FfbEffectType.Constant, null, 0, 255, 1));
             break;
+
+        case "endstop":
+            // Pushes to the right with the given force; the end stop has to hold against it.
+            var push = options.Length > 2 ? int.Parse(options[2], CultureInfo.InvariantCulture) : 0;
+            effects.Handle(new FfbCreateEffect(id, FfbEffectType.Constant));
+            effects.Handle(new FfbSetConstant(id, push * 100));
+            effects.Handle(new FfbSetEffect(id, FfbEffectType.Constant, null, 0, 255, 1));
+            duration = TimeSpan.FromSeconds(push == 0 ? 30 : 4);
+            break;
+
+        case "off":
+            // Pushes as in "push", but with force feedback turned off: the wheel must not move.
+            effects.UpdateSettings(new FfbSettings { Strength = 1.0, Enabled = false });
+            goto case "push";
+
+        case "reset":
+            device.Send(PidReports.Control(FfbDeviceControl.Reset));
+            device.Send(PidReports.Control(FfbDeviceControl.EnableActuators));
+            return 0;
 
         case "sine":
             var period = options.Length > 2 ? int.Parse(options[2], CultureInfo.InvariantCulture) : 80;
@@ -239,8 +273,18 @@ int ForceTest(string[] options)
     effects.Handle(new FfbOperate(id, FfbEffectOperation.Start, 1));
     Console.WriteLine($"Effekt läuft {duration.TotalSeconds:0} Sekunden, Lenkung bei {position} ...");
     WaitForCancel(duration);
-    effects.Clear();
+    var lastSecond = track.ToArray().Where(t => t.Time > Environment.TickCount64 - 1000).Select(t => t.Position / 32767.0 * 450).ToList();
+    effects.Close();
     Console.WriteLine($"Lenkung danach bei {position}.");
+    if (limit > 0)
+    {
+        Console.WriteLine($"Weitester Ausschlag {farthest / 32767.0 * 450:0}° je Seite, Grenze {limit / 2}°, {reports} Berichte.");
+        if (lastSecond.Count > 0)
+        {
+            Console.WriteLine($"Letzte Sekunde: {lastSecond.Min():0} bis {lastSecond.Max():0}°.");
+        }
+    }
+
     return 0;
 }
 

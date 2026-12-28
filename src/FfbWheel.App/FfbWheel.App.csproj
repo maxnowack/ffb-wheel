@@ -29,4 +29,11 @@
     <None Include="..\..\native\dinput8-proxy\bin\x86\dinput8.dll" Link="dinput8-adapter\x86\dinput8.dll" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" Condition="Exists('..\..\native\dinput8-proxy\bin\x86\dinput8.dll')" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The same DLLs inside the program, so that FfbWheel-Setup.exe is a single file (see Installation.cs). -->
+    <EmbeddedResource Include="..\..\native\logi-bridge\bin\LogitechSteeringWheelEnginesWrapper.dll" LogicalName="payload/logi-bridge/LogitechSteeringWheelEnginesWrapper.dll" Condition="Exists('..\..\native\logi-bridge\bin\LogitechSteeringWheelEnginesWrapper.dll')" />
+    <EmbeddedResource Include="..\..\native\dinput8-proxy\bin\x64\dinput8.dll" LogicalName="payload/dinput8-adapter/x64/dinput8.dll" Condition="Exists('..\..\native\dinput8-proxy\bin\x64\dinput8.dll')" />
+    <EmbeddedResource Include="..\..\native\dinput8-proxy\bin\x86\dinput8.dll" LogicalName="payload/dinput8-adapter/x86/dinput8.dll" Condition="Exists('..\..\native\dinput8-proxy\bin\x86\dinput8.dll')" />
+  </ItemGroup>
+
 </Project>
