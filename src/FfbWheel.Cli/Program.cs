@@ -20,7 +20,7 @@ try
         "list" => List(),
         "info" => Info(),
         "monitor" => Monitor(),
-        "learn" => Learn(arguments.Skip(1).FirstOrDefault() ?? "tasten.json"),
+        "learn" => Learn(arguments.Skip(1).FirstOrDefault() ?? "buttons.json"),
         "ffb" => ForceTest(arguments.Skip(1).ToArray()),
         "scan-game" => ScanGame(arguments.Skip(1).FirstOrDefault()),
         _ => Help(),
@@ -29,13 +29,12 @@ try
 catch (DllNotFoundException)
 {
     Console.Error.WriteLine(
-        "libusb wurde nicht gefunden. macOS: 'brew install libusb'. " +
-        "Windows: libusb-1.0.dll muss neben dem Programm liegen.");
+        "libusb was not found. macOS: 'brew install libusb'. Windows: libusb-1.0.dll has to be next to the program.");
     return 2;
 }
 catch (Exception ex)
 {
-    Console.Error.WriteLine($"Fehler: {ex.Message}");
+    Console.Error.WriteLine(Loc.F($"Error: {ex.Message}"));
     return 1;
 }
 
@@ -43,12 +42,12 @@ int ScanGame(string? folder)
 {
     if (folder is null || !Directory.Exists(folder))
     {
-        Console.Error.WriteLine("Bitte den Installationsordner des Spiels angeben, z. B.:");
+        Console.Error.WriteLine(Loc.T("Please give the installation folder of the game, e.g.:"));
         Console.Error.WriteLine("  ffbwheel-cli scan-game \"C:\\Program Files\\EA Games\\Need for Speed Payback\"");
         return 1;
     }
 
-    Console.WriteLine($"Durchsuche {folder} ...");
+    Console.WriteLine(Loc.F($"Searching {folder} ..."));
     var result = GameScanner.Scan(folder);
     foreach (var file in result.Files)
     {
@@ -60,12 +59,12 @@ int ScanGame(string? folder)
             .ToList();
         if (interesting.Count > 0)
         {
-            Console.WriteLine($"    lädt: {string.Join(", ", interesting)}");
+            Console.WriteLine(Loc.F($"    loads: {string.Join(", ", interesting)}"));
         }
 
         if (file.Markers.Count > 0)
         {
-            Console.WriteLine($"    enthält: {string.Join(", ", file.Markers)}");
+            Console.WriteLine(Loc.F($"    contains: {string.Join(", ", file.Markers)}"));
         }
     }
 
@@ -76,36 +75,36 @@ int ScanGame(string? folder)
         .ToList();
     foreach (var (path, bits) in programs)
     {
-        Console.WriteLine($"  {Path.GetRelativePath(folder, path)} ist {(bits == true ? "64" : "32")}-bit");
+        Console.WriteLine(Loc.F($"  {Path.GetRelativePath(folder, path)} is {(bits == true ? "64" : "32")}-bit"));
     }
 
     Console.WriteLine();
     if (result.LogitechDlls.Count > 0)
     {
-        Console.WriteLine("Ergebnis: Das Spiel lädt das Logitech-SDK als DLL – die Ersatz-DLL kann passen.");
-        Console.WriteLine($"  Gesuchte Namen: {string.Join(", ", result.LogitechDlls)}");
-        Console.WriteLine("  LogitechSteeringWheelEnginesWrapper.dll unter diesem Namen neben die .exe des Spiels kopieren.");
+        Console.WriteLine(Loc.T("Result: The game loads the Logitech SDK as a DLL – the replacement DLL may fit."));
+        Console.WriteLine(Loc.F($"  Names it looks for: {string.Join(", ", result.LogitechDlls)}"));
+        Console.WriteLine(Loc.T("  Copy LogitechSteeringWheelEnginesWrapper.dll under this name next to the game's .exe."));
     }
     else if (result.HasSdkFunctionNames)
     {
-        Console.WriteLine("Ergebnis: Logitech-Funktionsnamen gefunden, aber keine Logitech-DLL.");
-        Console.WriteLine("  Das SDK ist vermutlich fest eingebaut – die Ersatz-DLL wird dann nicht geladen.");
-        Console.WriteLine("  Der Weg ist der DirectInput-Adapter: in FfbWheel \"DirectInput-Adapter einrichten ...\"");
-        Console.WriteLine("  (oder dinput8-adapter\\x64 bzw. \\x86\\dinput8.dll neben die .exe des Spiels kopieren).");
+        Console.WriteLine(Loc.T("Result: Found Logitech function names, but no Logitech DLL."));
+        Console.WriteLine(Loc.T("  The SDK is probably built in – the replacement DLL is not loaded in that case."));
+        Console.WriteLine(Loc.T("  Use the DirectInput adapter: in FfbWheel \"Set up the DirectInput adapter ...\""));
+        Console.WriteLine(Loc.T("  (or copy dinput8-adapter\\x64 or \\x86\\dinput8.dll next to the game's .exe)."));
     }
     else
     {
-        Console.WriteLine("Ergebnis: Keine Spur des Logitech-SDK. Das Spiel spricht Lenkräder anders an.");
+        Console.WriteLine(Loc.T("Result: No trace of the Logitech SDK. The game talks to wheels in another way."));
         if (result.UsesDirectInput)
         {
-            Console.WriteLine("  Es nutzt DirectInput: Lenkrad direkt verwenden, \"Als Lenkrad anmelden\" angehakt lassen.");
+            Console.WriteLine(Loc.T("  It uses DirectInput: use the wheel directly and keep \"Register as a steering wheel\" checked."));
         }
         else if (result.UsesXInput)
         {
-            Console.WriteLine("  Es nutzt XInput (Xbox-Controller): Xbox-Modus verwenden.");
+            Console.WriteLine(Loc.T("  It uses XInput (Xbox controllers): use the Xbox mode."));
         }
 
-        Console.WriteLine("  Hinweis: Kopiergeschützte Spiele (z. B. Denuvo) verbergen manches – Ergebnis aufheben.");
+        Console.WriteLine(Loc.T("  Note: Copy-protected games (e.g. Denuvo) hide some of this – keep the result."));
     }
 
     return 0;
@@ -114,24 +113,24 @@ int ScanGame(string? folder)
 int Help()
 {
     Console.WriteLine("""
-        FFB Wheel – Diagnose für Force-Feedback-Lenkräder
+        FFB Wheel – diagnostics for force feedback wheels
 
-        Befehle:
-          list                    Alle Eingabegeräte (HID) auflisten
-          info                    Lenkrad öffnen und Fähigkeiten anzeigen
-          monitor                 Rohdaten und ausgewertete Eingaben live anzeigen (Strg+C beendet)
-          learn [datei]           Tasten und Pedale Schritt für Schritt zuordnen
-          ffb push <-100..100>    Konstante Kraft für 2 Sekunden (negativ = links)
-          ffb endstop <Grad> [Druck]  Künstlicher Anschlag, optional mit Druck dagegen
-          ffb off <Stärke>        Wie push, aber mit abgeschaltetem Force Feedback
-          ffb reset 0             Alle Effekte im Lenkrad löschen
-          ffb sine <0-100> <ms>   Vibration für 2 Sekunden mit Periode in ms
-          ffb spring <0-100>      Federeffekt für 5 Sekunden
-          ffb damper <0-100>      Dämpfung für 5 Sekunden
-          scan-game <ordner>      Spielordner prüfen: Ersatz-DLL oder DirectInput-Adapter?
+        Commands:
+          list                    List all input devices (HID)
+          info                    Open the wheel and show its capabilities
+          monitor                 Show raw data and evaluated input live (Ctrl+C exits)
+          learn [file]            Assign buttons and pedals step by step
+          ffb push <-100..100>    Constant force for 2 seconds (negative = left)
+          ffb endstop <degrees> [push]  Artificial end stop, optionally with a push against it
+          ffb off <strength>      Like push, but with force feedback switched off
+          ffb reset 0             Delete all effects in the wheel
+          ffb sine <0-100> <ms>   Vibration for 2 seconds with a period in ms
+          ffb spring <0-100>      Spring effect for 5 seconds
+          ffb damper <0-100>      Damping for 5 seconds
+          scan-game <folder>      Check a game folder: replacement DLL or DirectInput adapter?
 
-        Optionen:
-          --vid 11FF --pid FF47   anderes Gerät (Hex)
+        Options:
+          --vid 11FF --pid FF47   another device (hex)
         """);
     return 0;
 }
@@ -140,7 +139,7 @@ int List()
 {
     foreach (var (vendor, product, name) in HidWheelTransport.ListDevices())
     {
-        var marker = vendor == vendorId && product == productId ? "  <- Lenkrad" : "";
+        var marker = vendor == vendorId && product == productId ? Loc.T("  <- wheel") : "";
         Console.WriteLine($"{vendor:X4}:{product:X4}  {name}{marker}");
     }
 
@@ -149,14 +148,14 @@ int List()
 
 WheelDevice OpenOrExit() =>
     new(HidWheelTransport.TryOpen(vendorId, productId)
-        ?? throw new IOException($"Lenkrad {vendorId:X4}:{productId:X4} nicht gefunden. Angesteckt und im PC-Modus?"));
+        ?? throw new IOException(Loc.F($"Wheel {vendorId:X4}:{productId:X4} not found. Is it plugged in and in PC mode?")));
 
 int Info()
 {
     using var device = OpenOrExit();
-    Console.WriteLine($"Geöffnet: {device.Info.Name}");
-    Console.WriteLine($"  Gleichzeitige Effekte: {device.Info.MaxEffects}");
-    Console.WriteLine($"  Effektspeicher: {device.Info.EffectMemory} Bytes");
+    Console.WriteLine(Loc.F($"Opened: {device.Info.Name}"));
+    Console.WriteLine(Loc.F($"  Simultaneous effects: {device.Info.MaxEffects}"));
+    Console.WriteLine(Loc.F($"  Effect memory: {device.Info.EffectMemory} bytes"));
     return 0;
 }
 
@@ -176,8 +175,7 @@ int Monitor()
         var state = processor.Process(report);
         var axes = string.Join(" ", Enumerable.Range(0, WheelInputReport.AxisCount).Select(i => $"{report.Axis(i),6}"));
         var buttons = string.Join(",", Enumerable.Range(0, 24).Where(i => (report.Buttons & (1u << i)) != 0).Select(i => i + 1));
-        var line = $"{axes} | Lenkung {state.Steering:+0.00;-0.00} Gas {state.Gas:0.00} Bremse {state.Brake:0.00} " +
-                   $"Hat {report.Hat,2} Tasten {buttons}";
+        var line = Loc.F($"{axes} | Steering {state.Steering:+0.00;-0.00} Gas {state.Gas:0.00} Brake {state.Brake:0.00} Hat {report.Hat,2} Buttons {buttons}");
         if (line != lastLine)
         {
             Console.WriteLine(line);
@@ -186,7 +184,7 @@ int Monitor()
     };
 
     device.Start();
-    Console.WriteLine("Achsen X Y Z Rx Ry Rz Slider. Lenkrad bewegen, Pedale und Tasten drücken. Strg+C beendet.");
+    Console.WriteLine(Loc.T("Axes X Y Z Rx Ry Rz Slider. Move the wheel, press pedals and buttons. Ctrl+C exits."));
     WaitForCancel(Timeout.InfiniteTimeSpan);
     return 0;
 }
@@ -271,17 +269,17 @@ int ForceTest(string[] options)
     }
 
     effects.Handle(new FfbOperate(id, FfbEffectOperation.Start, 1));
-    Console.WriteLine($"Effekt läuft {duration.TotalSeconds:0} Sekunden, Lenkung bei {position} ...");
+    Console.WriteLine(Loc.F($"Effect runs for {duration.TotalSeconds:0} seconds, steering at {position} ..."));
     WaitForCancel(duration);
     var lastSecond = track.ToArray().Where(t => t.Time > Environment.TickCount64 - 1000).Select(t => t.Position / 32767.0 * 450).ToList();
     effects.Close();
-    Console.WriteLine($"Lenkung danach bei {position}.");
+    Console.WriteLine(Loc.F($"Steering at {position} afterwards."));
     if (limit > 0)
     {
-        Console.WriteLine($"Weitester Ausschlag {farthest / 32767.0 * 450:0}° je Seite, Grenze {limit / 2}°, {reports} Berichte.");
+        Console.WriteLine(Loc.F($"Widest turn {farthest / 32767.0 * 450:0}° per side, limit {limit / 2}°, {reports} reports."));
         if (lastSecond.Count > 0)
         {
-            Console.WriteLine($"Letzte Sekunde: {lastSecond.Min():0} bis {lastSecond.Max():0}°.");
+            Console.WriteLine(Loc.F($"Last second: {lastSecond.Min():0} to {lastSecond.Max():0}°."));
         }
     }
 

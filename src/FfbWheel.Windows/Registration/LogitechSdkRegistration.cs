@@ -19,7 +19,7 @@ public static class LogitechSdkRegistration
     {
         if (!File.Exists(dllPath))
         {
-            throw new FileNotFoundException($"Die Datei {dllPath} fehlt.", dllPath);
+            throw new FileNotFoundException(Loc.F($"The file {dllPath} is missing."), dllPath);
         }
 
         using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);

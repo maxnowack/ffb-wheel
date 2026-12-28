@@ -76,11 +76,9 @@ public sealed class WheelMeasurement
                 reports = gaps.Count == 0 ? 0 : (int)Math.Round(1000 / Math.Max(gaps[gaps.Count / 2], 0.1));
             }
 
-            string Percent(double? f) => f is { } v ? $"{v * 100:F1} %" : "nicht gefunden";
-            var late = delays.Count == 0 ? "nicht gefunden" : $"{delays.Order().ElementAt(delays.Count / 2):F0} ms";
-            var summary = string.Create(CultureInfo.GetCultureInfo("de-DE"),
-                $"Meldungen pro Sekunde: {reports}, Übertragung: {transfer:F1} ms, reagiert nach: {late}, " +
-                $"kleinste Kraft rechts/links: {Percent(least[0])} / {Percent(least[1])}");
+            string Percent(double? f) => f is { } v ? $"{v * 100:F1} %" : Loc.T("not found");
+            var late = delays.Count == 0 ? Loc.T("not found") : $"{delays.Order().ElementAt(delays.Count / 2):F0} ms";
+            var summary = Loc.F($"Reports per second: {reports}, transfer: {transfer:F1} ms, reacts after: {late}, smallest force right/left: {Percent(least[0])} / {Percent(least[1])}");
             Write($"R;{Now:F1};{summary}");
             return summary;
         }

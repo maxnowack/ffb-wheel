@@ -78,7 +78,7 @@ public sealed class FfbEffectManager
         }
     }
 
-    public void UpdateSettings(FfbSettings settings) => Guarded("Einstellungen", () =>
+    public void UpdateSettings(FfbSettings settings) => Guarded(Loc.T("settings"), () =>
     {
         var wasEnabled = _settings.Enabled;
         _settings = settings;
@@ -96,7 +96,7 @@ public sealed class FfbEffectManager
     /// Call regularly: while force feedback is turned off, switches the motor off again in case a game
     /// has switched it on. Games keep running their effects, they just cannot be felt.
     /// </summary>
-    public void KeepDisabled() => Guarded("Abschalten", () =>
+    public void KeepDisabled() => Guarded(Loc.T("switching off"), () =>
     {
         if (!_settings.Enabled)
         {
@@ -116,7 +116,7 @@ public sealed class FfbEffectManager
     /// Turns the centering spring on or off. Only wanted while games see an Xbox controller, because
     /// then nothing else pulls the wheel back to the center.
     /// </summary>
-    public void SetCentering(bool enabled) => Guarded("Zentrierung", () =>
+    public void SetCentering(bool enabled) => Guarded(Loc.T("centering"), () =>
     {
         _centering = enabled;
         UpdateCentering();
@@ -137,7 +137,7 @@ public sealed class FfbEffectManager
             return; // called for every input report
         }
 
-        Guarded("Anschlag", () =>
+        Guarded(Loc.T("end stop"), () =>
         {
             var wasOff = _endStop == 0;
             _endStop = force;
@@ -261,7 +261,7 @@ public sealed class FfbEffectManager
     public double Push(double force)
     {
         var start = _clockMs();
-        Guarded("Messen", () =>
+        Guarded(Loc.T("measuring"), () =>
         {
             var command = new FfbSetConstant(MeasureEffectId, (int)Math.Round(Math.Clamp(force, -1, 1) * 10000));
             if (_slots.TryGetValue(MeasureEffectId, out var slot))
@@ -278,7 +278,7 @@ public sealed class FfbEffectManager
     }
 
     /// <summary>Ends <see cref="Push"/>.</summary>
-    public void StopPushing() => Guarded("Messen", () => HandleLocked(new FfbFreeEffect(MeasureEffectId)));
+    public void StopPushing() => Guarded(Loc.T("measuring"), () => HandleLocked(new FfbFreeEffect(MeasureEffectId)));
 
     private void Tick(bool gameActive, int rpm)
     {
@@ -366,7 +366,7 @@ public sealed class FfbEffectManager
     /// <summary>Plays Xbox controller rumble as a vibration on the wheel.</summary>
     /// <param name="largeMotor">0 .. 255 (low frequency)</param>
     /// <param name="smallMotor">0 .. 255 (high frequency)</param>
-    public void SetRumble(byte largeMotor, byte smallMotor) => Guarded("Vibration", () =>
+    public void SetRumble(byte largeMotor, byte smallMotor) => Guarded(Loc.T("vibration"), () =>
     {
         var strength = Math.Clamp(Math.Max(largeMotor, smallMotor * 0.6) / 255.0 * _settings.RumbleScale, 0, 1);
         if (strength < 0.02)
@@ -391,7 +391,7 @@ public sealed class FfbEffectManager
     /// Removes this tool's effects from the wheel; effects of games stay. Everything after this is
     /// ignored: a late input report must not leave a new end stop pushing in the wheel.
     /// </summary>
-    public void Close() => Guarded("Aufräumen", () =>
+    public void Close() => Guarded(Loc.T("cleaning up"), () =>
     {
         _closed = true;
         if (!_settings.Enabled)
@@ -420,7 +420,7 @@ public sealed class FfbEffectManager
             }
             catch (Exception ex) when (ex is IOException or ObjectDisposedException or TimeoutException)
             {
-                _log($"Force Feedback ({what}) fehlgeschlagen: {ex.Message}");
+                _log(Loc.F($"Force feedback ({what}) failed: {ex.Message}"));
             }
         }
     }
@@ -535,7 +535,7 @@ public sealed class FfbEffectManager
         }
         else
         {
-            _log($"Kein Platz mehr im Lenkrad für Effekt {type}.");
+            _log(Loc.F($"No room left in the wheel for effect {type}."));
         }
     }
 

@@ -22,7 +22,7 @@ dotnet publish src/FfbWheel.Cli -c Release -r win-x64 --self-contained \
 
 cp artifacts/app/FfbWheel.exe artifacts/cli/ffbwheel-cli.exe "$out/"
 cp -R artifacts/app/logi-bridge artifacts/app/dinput8-adapter "$out/"
-cp README.md "$out/README.md"
+cp README.md LICENSES.txt "$out/"
 # The setup program is the tray app under another name (see src/FfbWheel.App/Program.cs).
 cp artifacts/app/FfbWheel.exe artifacts/FfbWheel-Setup.exe
 rm -rf artifacts/app artifacts/cli
@@ -35,7 +35,7 @@ package="FFB-Wheel-$version"
 mkdir "artifacts/$package"
 cp artifacts/FfbWheel-Setup.exe "artifacts/$package/"
 # Notepad on Windows: UTF-8 with a byte order mark and CRLF.
-for text in LIESMICH.txt LIZENZEN.txt; do
+for text in README.txt LICENSES.txt; do
   { printf '\357\273\277'; sed "s/@VERSION@/$version/" "$text" | awk '{ printf "%s\r\n", $0 }'; } > "artifacts/$package/$text"
 done
 (cd "artifacts/$package" && shasum -a 256 FfbWheel-Setup.exe > SHA256.txt)

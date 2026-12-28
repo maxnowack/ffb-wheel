@@ -81,9 +81,7 @@ public static class AutoGameSetup
         if (GameInstaller.Install(plan, choice, allowElevation))
         {
             return new GameSetupResult(game, plan.Folder, GameSetupOutcome.Done, ScanSummary:
-                $"SDK-DLL: {(plan.GameMentionsLogitech ? string.Join(", ", plan.Scan.LogitechDlls) : "nein")}, " +
-                $"SDK eingebaut: {(plan.Scan.HasSdkFunctionNames ? "ja" : "nein")}, " +
-                $"DirectInput: {(plan.Scan.UsesDirectInput ? "ja" : "nein")}, XInput: {(plan.Scan.UsesXInput ? "ja" : "nein")}");
+                Loc.F($"SDK DLL: {(plan.GameMentionsLogitech ? string.Join(", ", plan.Scan.LogitechDlls) : Loc.T("no"))}, SDK built in: {(plan.Scan.HasSdkFunctionNames ? Loc.T("yes") : Loc.T("no"))}, DirectInput: {(plan.Scan.UsesDirectInput ? Loc.T("yes") : Loc.T("no"))}, XInput: {(plan.Scan.UsesXInput ? Loc.T("yes") : Loc.T("no"))}"));
         }
 
         return new GameSetupResult(game, plan.Folder,

@@ -52,7 +52,7 @@ internal sealed class TrayContext : ApplicationContext
             controllers);
         _service.ForceSampled += _recorder.Add;
         _service.GameForceReceived += _recorder.Add;
-        _service.PositionJumped += n => _recorder.Mark($"Positionssprung {n}");
+        _service.PositionJumped += n => _recorder.Mark($"position jump {n}");
         _service.InputChanged += (_, state) => _recorder.SetInput(state.Gas, state.Brake, (uint)state.Buttons);
         _recorder.SetTuning(_config.ForceFeedback);
         _recorder.Enabled = _config.RecordDrives;
@@ -66,23 +66,23 @@ internal sealed class TrayContext : ApplicationContext
         _service.StateChanged += state => _ui.Post(_ => OnStateChanged(state), null);
         _service.CalibrationChanged += _ => _ui.Post(_ => ScheduleSave(), null);
 
-        _statusItem = new ToolStripMenuItem("Lenkrad wird gesucht ...") { Enabled = false };
+        _statusItem = new ToolStripMenuItem(Loc.T("Looking for the wheel ...")) { Enabled = false };
         var menu = new ContextMenuStrip();
         menu.Items.Add(_statusItem);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Fenster öffnen", null, (_, _) => ShowWindow());
-        _forceItem = new ToolStripMenuItem("Force Feedback", null, (_, _) => SetForceFeedback(!_config.ForceFeedback.Enabled))
+        menu.Items.Add(Loc.T("Open window"), null, (_, _) => ShowWindow());
+        _forceItem = new ToolStripMenuItem(Loc.T("Force feedback"), null, (_, _) => SetForceFeedback(!_config.ForceFeedback.Enabled))
         {
             Checked = _config.ForceFeedback.Enabled,
         };
         menu.Items.Add(_forceItem);
-        menu.Items.Add("Need for Speed einrichten", null, (_, _) => SetUpGames(allowElevation: true));
-        menu.Items.Add("Beenden", null, (_, _) => ExitThread());
+        menu.Items.Add(Loc.T("Set up Need for Speed"), null, (_, _) => SetUpGames(allowElevation: true));
+        menu.Items.Add(Loc.T("Exit"), null, (_, _) => ExitThread());
 
         _tray = new NotifyIcon
         {
             Icon = _iconSearching,
-            Text = $"{AppInfo.Name} – Lenkrad wird gesucht",
+            Text = Loc.F($"{AppInfo.Name} – looking for the wheel"),
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -160,7 +160,7 @@ internal sealed class TrayContext : ApplicationContext
             }
             catch (Exception ex)
             {
-                _log.Add($"Autostart konnte nicht geändert werden: {ex.Message}");
+                _log.Add(Loc.F($"Starting with Windows could not be changed: {ex.Message}"));
             }
         }
 
@@ -193,12 +193,12 @@ internal sealed class TrayContext : ApplicationContext
             }
             else if (WheelRegistration.RegisterForCurrentUser(24))
             {
-                _log.Add("Als Lenkrad angemeldet. Wirksam nach erneutem Anstecken oder einem Neustart.");
+                _log.Add(Loc.T("Registered as a steering wheel. Takes effect after plugging it in again or restarting."));
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
         {
-            _log.Add($"Anmeldung als Lenkrad fehlgeschlagen: {ex.Message}");
+            _log.Add(Loc.F($"Registering as a steering wheel failed: {ex.Message}"));
         }
     }
 
@@ -246,7 +246,7 @@ internal sealed class TrayContext : ApplicationContext
                     _log.Add(Installation.Describe(result));
                     if (!allowElevation && result.Outcome == GameSetupOutcome.NeedsAdmin)
                     {
-                        ShowBalloon($"{result.Game.Name} gefunden. Hier klicken, um das Lenkrad dafür einzurichten.", offersGameSetup: true);
+                        ShowBalloon(Loc.F($"{result.Game.Name} found. Click here to set up the wheel for it."), offersGameSetup: true);
                     }
                 }
             }
@@ -254,13 +254,13 @@ internal sealed class TrayContext : ApplicationContext
             if (allowElevation)
             {
                 ShowBalloon(results.Count == 0
-                    ? "Need for Speed Payback oder Heat wurde nicht gefunden."
+                    ? Loc.T("Need for Speed Payback or Heat was not found.")
                     : string.Join("\r\n", results.Select(Installation.Describe)));
             }
         }
         catch (Exception ex)
         {
-            _log.Add($"Spiele konnten nicht eingerichtet werden: {ex.Message}");
+            _log.Add(Loc.F($"Games could not be set up: {ex.Message}"));
         }
         finally
         {
@@ -289,7 +289,7 @@ internal sealed class TrayContext : ApplicationContext
         }
         catch (Exception ex)
         {
-            _log.Add($"Einstellungen konnten nicht gespeichert werden: {ex.Message}");
+            _log.Add(Loc.F($"Settings could not be saved: {ex.Message}"));
         }
     }
 
@@ -309,13 +309,13 @@ internal sealed class TrayContext : ApplicationContext
     {
         var connected = state == WheelConnectionState.Connected;
         _tray.Icon = connected ? _iconConnected : _iconSearching;
-        var text = connected ? "Lenkrad verbunden" : "Lenkrad wird gesucht ...";
+        var text = connected ? Loc.T("Wheel connected") : Loc.T("Looking for the wheel ...");
         _statusItem.Text = text;
         _tray.Text = $"{AppInfo.Name} – {text}";
 
         if (connected)
         {
-            ShowBalloon("Lenkrad verbunden – bereit zum Spielen.");
+            ShowBalloon(Loc.T("Wheel connected – ready to play."));
         }
 
         _window?.OnConnectionChanged();

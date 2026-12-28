@@ -158,13 +158,13 @@ static void record_open(void)
         return;
     }
     /* Recording is switched off in the tool (see ForceRecorder.cs). */
-    swprintf(path + n, MAX_PATH - n, L"\\FfbWheel\\aufzeichnung-aus");
+    swprintf(path + n, MAX_PATH - n, L"\\FfbWheel\\recording-off");
     if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) {
         return;
     }
     SYSTEMTIME t;
     GetLocalTime(&t);
-    swprintf(path + n, MAX_PATH - n, L"\\FfbWheel\\spiel-%04d%02d%02d-%02d%02d%02d.log", t.wYear, t.wMonth, t.wDay,
+    swprintf(path + n, MAX_PATH - n, L"\\FfbWheel\\game-%04d%02d%02d-%02d%02d%02d.log", t.wYear, t.wMonth, t.wDay,
              t.wHour, t.wMinute, t.wSecond);
     g_record = _wfsopen(path, L"w", _SH_DENYWR);
     if (g_record) {

@@ -43,7 +43,7 @@ public static class ViGEmBusInstaller
             {
                 if (Convert.ToHexString(SHA256.HashData(stream)) != Sha256)
                 {
-                    throw new InvalidDataException("Prüfsumme des Treibers stimmt nicht, nicht ausgeführt.");
+                    throw new InvalidDataException(Loc.T("The driver's checksum does not match, not run."));
                 }
             }
 
@@ -54,14 +54,14 @@ public static class ViGEmBusInstaller
             })!;
             if (!process.WaitForExit(TimeSpan.FromMinutes(5)))
             {
-                throw new TimeoutException("Die Treiber-Installation antwortet nicht.");
+                throw new TimeoutException(Loc.T("The driver installation does not respond."));
             }
 
             return process.ExitCode switch
             {
                 0 => false,
                 1641 or 3010 => true,
-                var code => throw new InvalidOperationException($"Treiber-Installation meldet Fehler {code}."),
+                var code => throw new InvalidOperationException(Loc.F($"Driver installation reports error {code}.")),
             };
         }
         finally

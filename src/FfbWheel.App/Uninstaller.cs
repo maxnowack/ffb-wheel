@@ -10,9 +10,7 @@ internal static class Uninstaller
     public static void Run()
     {
         if (MessageBox.Show(
-                $"{AppInfo.Name} entfernen? Eingerichtete Spiele bekommen ihre Originaldateien zurück.\r\n\r\n" +
-                "Der Treiber ViGEmBus bleibt, weil andere Programme ihn benutzen könnten. Er steht als eigener " +
-                "Eintrag in der App-Liste.",
+                Loc.F($"Remove {AppInfo.Name}? Games that were set up get their original files back.\r\n\r\nThe ViGEmBus driver stays because other programs might use it. It has its own entry in the list of apps."),
                 Installation.UninstallTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
         {
             return;
@@ -28,7 +26,7 @@ internal static class Uninstaller
         {
             var folders = failedFolders.Count > 0 ? "\r\n\r\n" + string.Join("\r\n", failedFolders) : "";
             MessageBox.Show(
-                "Entfernen abgebrochen oder fehlgeschlagen. Bitte Spiele beenden und noch einmal versuchen." + folders,
+                Loc.T("Removing was canceled or failed. Please close all games and try again.") + folders,
                 Installation.UninstallTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
@@ -36,7 +34,7 @@ internal static class Uninstaller
         Autostart.Apply(false, Installation.ProgramPath);
         WheelRegistration.UnregisterForCurrentUser();
         if (MessageBox.Show(
-                $"{AppInfo.Name} ist entfernt.\r\n\r\nAuch die Einstellungen, Protokolle und aufgezeichneten Fahrten löschen?",
+                Loc.F($"{AppInfo.Name} has been removed.\r\n\r\nAlso delete the settings, logs and recorded drives?"),
                 Installation.UninstallTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                 MessageBoxDefaultButton.Button2) == DialogResult.Yes)
         {
@@ -57,7 +55,7 @@ internal static class Uninstaller
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                MessageBox.Show($"{folder} konnte nicht ganz gelöscht werden.", Installation.UninstallTitle,
+                MessageBox.Show(Loc.F($"{folder} could not be deleted completely."), Installation.UninstallTitle,
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }

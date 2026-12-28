@@ -26,7 +26,7 @@ public sealed class Xbox360Controller : IVirtualController
         _input = input;
     }
 
-    public string Name => "Xbox-360-Controller";
+    public string Name => Loc.T("Xbox 360 controller");
 
     public event Action<FfbCommand>? ForceFeedback
     {
@@ -45,8 +45,7 @@ public sealed class Xbox360Controller : IVirtualController
         catch (Exception ex)
         {
             throw new InvalidOperationException(
-                $"ViGEmBus-Treiber nicht gefunden oder nicht erreichbar ({ex.GetType().Name}). " +
-                "Bitte ViGEmBus installieren.", ex);
+                Loc.F($"ViGEmBus driver not found or not reachable ({ex.GetType().Name}). Please install ViGEmBus."), ex);
         }
 
         _pad = _client.CreateXbox360Controller();

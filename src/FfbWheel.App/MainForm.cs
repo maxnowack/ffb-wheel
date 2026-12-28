@@ -28,7 +28,7 @@ internal sealed class MainForm : Form
         Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill,
         Font = new Font(FontFamily.GenericMonospace, 8.5f),
     };
-    private readonly CheckBox _logPackets = new() { Text = "Datenpakete mitschreiben (nur zur Fehlersuche)", AutoSize = true };
+    private readonly CheckBox _logPackets = new() { Text = Loc.T("Log data packets (only for troubleshooting)"), AutoSize = true };
 
     private volatile WheelInputReport? _lastReport;
     private volatile ControllerState? _lastState;
@@ -68,15 +68,15 @@ internal sealed class MainForm : Form
 
         var service = _app.Service;
         var connected = service.State == WheelConnectionState.Connected;
-        _status.Text = connected ? "● Lenkrad verbunden" : "○ Lenkrad wird gesucht ...";
+        _status.Text = connected ? Loc.T("● Wheel connected") : Loc.T("○ Looking for the wheel ...");
         _status.ForeColor = connected ? Color.FromArgb(0, 130, 60) : Color.DimGray;
 
         var outputs = service.ConnectedControllers.Select(c => c.Name).ToList();
         _details.Text =
             (connected
                 ? $"{service.DeviceInfo}\r\n"
-                : "Lenkrad per USB anstecken und in den PC-Modus schalten.\r\n") +
-            $"Für Spiele sichtbar als: {string.Join(", ", outputs.Prepend("Lenkrad (direkt)"))}";
+                : Loc.T("Plug in the wheel via USB and switch it to PC mode.\r\n")) +
+            Loc.F($"Games see it as: {string.Join(", ", outputs.Prepend(Loc.T("Wheel (directly)")))}");
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -141,13 +141,13 @@ internal sealed class MainForm : Form
             _buttons[i].ForeColor = pressed ? Color.White : SystemColors.ControlText;
         }
 
-        _hat.Text = state.Hat < 0 ? "Mitte" : new[] { "↑", "↗", "→", "↘", "↓", "↙", "←", "↖" }[state.Hat];
+        _hat.Text = state.Hat < 0 ? Loc.T("Center") : new[] { "↑", "↗", "→", "↘", "↓", "↙", "←", "↖" }[state.Hat];
         _raw.Text = _lastReport?.ToHex() ?? "";
     }
 
     private TabPage BuildLiveTab()
     {
-        var page = new TabPage("Live");
+        var page = new TabPage(Loc.T("Live"));
         var layout = NewLayout();
 
         layout.Controls.Add(_status);
@@ -155,9 +155,9 @@ internal sealed class MainForm : Form
         layout.Controls.Add(_details);
         layout.SetColumnSpan(_details, 2);
 
-        AddRow(layout, "Lenkung", Row(_steering, _steeringValue));
-        AddRow(layout, "Gas", _gas);
-        AddRow(layout, "Bremse", _brake);
+        AddRow(layout, Loc.T("Steering"), Row(_steering, _steeringValue));
+        AddRow(layout, Loc.T("Gas"), _gas);
+        AddRow(layout, Loc.T("Brake"), _brake);
 
         var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(380, 0) };
         for (var i = 0; i < ButtonCount; i++)
@@ -174,16 +174,16 @@ internal sealed class MainForm : Form
             buttons.Controls.Add(_buttons[i]);
         }
 
-        AddRow(layout, "Tasten", buttons);
-        AddRow(layout, "Kreuz", _hat);
-        AddRow(layout, "Rohdaten", _raw);
+        AddRow(layout, Loc.T("Buttons"), buttons);
+        AddRow(layout, Loc.T("D-pad"), _hat);
+        AddRow(layout, Loc.T("Raw data"), _raw);
 
         var hint = new Label
         {
             AutoSize = true,
             MaximumSize = new Size(560, 0),
             ForeColor = Color.DimGray,
-            Text = "Alles ist voreingestellt. Der Schalter auf der Rückseite des Lenkrads gehört auf 900°.",
+            Text = Loc.T("Everything is preset. Set the switch on the back of the wheel to 900°."),
         };
         layout.Controls.Add(hint);
         layout.SetColumnSpan(hint, 2);
@@ -194,7 +194,7 @@ internal sealed class MainForm : Form
 
     private TabPage BuildSettingsTab()
     {
-        var page = new TabPage("Einstellungen");
+        var page = new TabPage(Loc.T("Settings"));
         var layout = NewLayout();
         var config = _app.Config;
         _loading = true;
@@ -202,39 +202,39 @@ internal sealed class MainForm : Form
         var output = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300 };
         output.Items.AddRange(
         [
-            "Lenkrad direkt (mit Force Feedback)",
-            "Zusätzlich Xbox-360-Controller (nur Vibration)",
+            Loc.T("Wheel directly (with force feedback)"),
+            Loc.T("Additional Xbox 360 controller (vibration only)"),
         ]);
         output.SelectedIndex = (int)config.Output.Mode;
         output.SelectedIndexChanged += (_, _) =>
             Update(c => c with { Output = c.Output with { Mode = (OutputMode)output.SelectedIndex } });
-        AddRow(layout, "Ausgabe für Spiele", output);
+        AddRow(layout, Loc.T("Output for games"), output);
 
         var asWheel = new CheckBox
         {
-            Text = "Bei Windows als Lenkrad anmelden (für Force Feedback z. B. in NFS Heat)",
+            Text = Loc.T("Register as a steering wheel with Windows (for force feedback, e.g. in NFS Heat)"),
             AutoSize = true,
             Checked = config.Output.RegisterAsWheel,
         };
         asWheel.CheckedChanged += (_, _) =>
             Update(c => c with { Output = c.Output with { RegisterAsWheel = asWheel.Checked } });
-        var machineWide = new Button { Text = "Auch systemweit eintragen ...", AutoSize = true };
+        var machineWide = new Button { Text = Loc.T("Also register system-wide ..."), AutoSize = true };
         machineWide.Click += (_, _) =>
         {
             var ok = WheelRegistration.RegisterForMachine(24);
             MessageBox.Show(this,
                 ok
-                    ? "Eingetragen. Wirksam nach einem Neustart von Windows."
-                    : "Nicht eingetragen (Administrator-Abfrage abgelehnt oder fehlgeschlagen).",
-                "Als Lenkrad anmelden", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                    ? Loc.T("Registered. Takes effect after restarting Windows.")
+                    : Loc.T("Not registered (administrator prompt declined or failed)."),
+                Loc.T("Register as a steering wheel"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         };
         AddRow(layout, "", asWheel);
         AddRow(layout, "", machineWide);
 
-        AddHeading(layout, "Spiele nur für Logitech-Lenkräder (NFS Payback)");
+        AddHeading(layout, Loc.T("Games for Logitech wheels only (NFS Payback)"));
         var bridge = new CheckBox
         {
-            Text = "Lenkrad als Logitech G29 anbieten",
+            Text = Loc.T("Present the wheel as a Logitech G29"),
             AutoSize = true,
             Checked = config.Output.LogitechBridge,
         };
@@ -243,75 +243,74 @@ internal sealed class MainForm : Form
         AddRow(layout, "", bridge);
         var automatic = new CheckBox
         {
-            Text = "NFS Payback und Heat automatisch einrichten",
+            Text = Loc.T("Set up NFS Payback and Heat automatically"),
             AutoSize = true,
             Checked = config.SetUpGamesAutomatically,
         };
         automatic.CheckedChanged += (_, _) => Update(c => c with { SetUpGamesAutomatically = automatic.Checked });
         AddRow(layout, "", automatic);
-        var install = new Button { Text = "Spiel einrichten ...", AutoSize = true };
+        var install = new Button { Text = Loc.T("Set up a game ..."), AutoSize = true };
         install.Click += (_, _) => InstallIntoGame();
-        var adapter = new Button { Text = "DirectInput-Adapter einrichten ...", AutoSize = true };
+        var adapter = new Button { Text = Loc.T("Set up the DirectInput adapter ..."), AutoSize = true };
         adapter.Click += (_, _) => InstallAdapter(null);
-        var uninstall = new Button { Text = "Aus Spiel entfernen ...", AutoSize = true };
+        var uninstall = new Button { Text = Loc.T("Remove from a game ..."), AutoSize = true };
         uninstall.Click += (_, _) => RemoveFromGame();
         AddRow(layout, "", Row(install, adapter, uninstall));
 
-        AddHeading(layout, "Lenkung");
-        AddSlider(layout, "Totzone", 0, 20, config.Input.SteeringDeadZone * 100, "{0} %",
+        AddHeading(layout, Loc.T("Steering"));
+        AddSlider(layout, Loc.T("Dead zone"), 0, 20, config.Input.SteeringDeadZone * 100, "{0} %",
             v => Update(c => c with { Input = c.Input with { SteeringDeadZone = v / 100.0 } }));
-        AddSlider(layout, "Kurve", 50, 300, config.Input.SteeringCurve * 100, "{0:0} % (100 = linear)",
+        AddSlider(layout, Loc.T("Curve"), 50, 300, config.Input.SteeringCurve * 100, Loc.T("{0:0}% (100 = linear)"),
             v => Update(c => c with { Input = c.Input with { SteeringCurve = v / 100.0 } }));
-        AddSlider(layout, "Heat und Payback", 180, 900, config.Input.GameSteeringDegrees, "{0}° von Anschlag zu Anschlag",
+        AddSlider(layout, Loc.T("Heat and Payback"), 180, 900, config.Input.GameSteeringDegrees, Loc.T("{0}° from stop to stop"),
             v => Update(c => c with { Input = c.Input with { GameSteeringDegrees = v } }));
-        AddSlider(layout, "Xbox-Modus", 180, 900, config.Input.GamepadSteeringDegrees, "{0}° von Anschlag zu Anschlag",
+        AddSlider(layout, Loc.T("Xbox mode"), 180, 900, config.Input.GamepadSteeringDegrees, Loc.T("{0}° from stop to stop"),
             v => Update(c => c with { Input = c.Input with { GamepadSteeringDegrees = v } }));
-        AddSlider(layout, "Empfindlichkeit", 50, 300, config.Input.SteeringSensitivity * 100, "{0} %",
+        AddSlider(layout, Loc.T("Sensitivity"), 50, 300, config.Input.SteeringSensitivity * 100, "{0} %",
             v => Update(c => c with { Input = c.Input with { SteeringSensitivity = v / 100.0 } }));
 
-        var invert = new CheckBox { Text = "Lenkrichtung umkehren", AutoSize = true, Checked = config.Input.Steering.Invert };
+        var invert = new CheckBox { Text = Loc.T("Reverse steering direction"), AutoSize = true, Checked = config.Input.Steering.Invert };
         invert.CheckedChanged += (_, _) => Update(c => c with
         {
             Input = c.Input with { Steering = c.Input.Steering with { Invert = invert.Checked } },
         });
         AddRow(layout, "", invert);
 
-        var calibrate = new Button { Text = "Kalibrieren", AutoSize = true };
+        var calibrate = new Button { Text = Loc.T("Calibrate"), AutoSize = true };
         calibrate.Click += (_, _) =>
         {
             if (_app.Service.StartCalibration())
             {
                 MessageBox.Show(this,
-                    "Jetzt das Lenkrad einmal ganz nach links und ganz nach rechts drehen " +
-                    "und beide Pedale einmal ganz durchtreten. Das wird automatisch gespeichert.",
-                    "Kalibrieren", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    Loc.T("Now turn the wheel all the way to the left and all the way to the right once, and press both pedals all the way down once. This is saved automatically."),
+                    Loc.T("Calibrate"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             else
             {
-                MessageBox.Show(this, "Das Lenkrad ist nicht verbunden.", "Kalibrieren",
+                MessageBox.Show(this, Loc.T("The wheel is not connected."), Loc.T("Calibrate"),
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         };
         AddRow(layout, "", calibrate);
 
-        AddHeading(layout, "Pedale");
+        AddHeading(layout, Loc.T("Pedals"));
         var pedalMode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300 };
-        pedalMode.Items.AddRange(["Getrennte Achsen (neuere Spiele)", "Eine gemeinsame Achse (ältere Spiele)"]);
+        pedalMode.Items.AddRange([Loc.T("Separate axes (newer games)"), Loc.T("One shared axis (older games)")]);
         pedalMode.SelectedIndex = (int)config.Input.PedalMode;
         pedalMode.SelectedIndexChanged += (_, _) =>
             Update(c => c with { Input = c.Input with { PedalMode = (PedalMode)pedalMode.SelectedIndex } });
-        AddRow(layout, "Modus", pedalMode);
-        AddSlider(layout, "Totzone", 0, 20, config.Input.PedalDeadZone * 100, "{0} %",
+        AddRow(layout, Loc.T("Mode"), pedalMode);
+        AddSlider(layout, Loc.T("Dead zone"), 0, 20, config.Input.PedalDeadZone * 100, "{0} %",
             v => Update(c => c with { Input = c.Input with { PedalDeadZone = v / 100.0 } }));
-        AddSlider(layout, "Kurve", 50, 300, config.Input.PedalCurve * 100, "{0:0} % (100 = linear)",
+        AddSlider(layout, Loc.T("Curve"), 50, 300, config.Input.PedalCurve * 100, Loc.T("{0:0}% (100 = linear)"),
             v => Update(c => c with { Input = c.Input with { PedalCurve = v / 100.0 } }));
 
-        AddHeading(layout, "Allgemein");
-        var autostart = new CheckBox { Text = "Mit Windows starten", AutoSize = true, Checked = config.StartWithWindows };
+        AddHeading(layout, Loc.T("General"));
+        var autostart = new CheckBox { Text = Loc.T("Start with Windows"), AutoSize = true, Checked = config.StartWithWindows };
         autostart.CheckedChanged += (_, _) => Update(c => c with { StartWithWindows = autostart.Checked });
         AddRow(layout, "", autostart);
 
-        var path = new Label { AutoSize = true, ForeColor = Color.DimGray, Text = $"Einstellungen: {ConfigStore.DefaultPath}" };
+        var path = new Label { AutoSize = true, ForeColor = Color.DimGray, Text = Loc.F($"Settings: {ConfigStore.DefaultPath}") };
         layout.Controls.Add(path);
         layout.SetColumnSpan(path, 2);
 
@@ -325,7 +324,7 @@ internal sealed class MainForm : Form
     {
         var enabled = new CheckBox
         {
-            Text = "Force Feedback einschalten (gilt für alle Spiele)",
+            Text = Loc.T("Turn on force feedback (for all games)"),
             AutoSize = true,
             Checked = _app.Config.ForceFeedback.Enabled,
         };
@@ -338,14 +337,14 @@ internal sealed class MainForm : Form
 
     private TabPage BuildForceTab()
     {
-        var page = new TabPage("Force Feedback");
+        var page = new TabPage(Loc.T("Force feedback"));
         var layout = NewLayout();
         var ffb = _app.Config.ForceFeedback;
         var tuner = _app.Tuner;
         _loading = true;
 
         AddRow(layout, "", NewForceSwitch());
-        var strength = AddSlider(layout, "Gesamtstärke", 0, 100, ffb.Strength * 100, "{0} %",
+        var strength = AddSlider(layout, Loc.T("Overall strength"), 0, 100, ffb.Strength * 100, "{0} %",
             v =>
             {
                 if (!_loading)
@@ -354,12 +353,12 @@ internal sealed class MainForm : Form
                 }
             });
 
-        AddHeading(layout, "Fahrgefühl finden");
+        AddHeading(layout, Loc.T("Find your steering feel"));
         var status = new Label { AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(3, 6, 3, 6) };
         var start = new Button { AutoSize = true };
-        var better = new Button { Text = "Besser", AutoSize = true };
-        var worse = new Button { Text = "Schlechter", AutoSize = true };
-        var compare = new Button { Text = "Vergleichen", AutoSize = true };
+        var better = new Button { Text = Loc.T("Better"), AutoSize = true };
+        var worse = new Button { Text = Loc.T("Worse"), AutoSize = true };
+        var compare = new Button { Text = Loc.T("Compare"), AutoSize = true };
         start.Click += (_, _) =>
         {
             if (tuner.Running)
@@ -377,10 +376,9 @@ internal sealed class MainForm : Form
         AddWide(layout, status);
         AddWide(layout, Row(start, better, worse, compare));
         AddWide(layout, NewHint(
-            "Fahr mit jeder Version ein Stück und sag, ob sie besser oder schlechter ist als die bisher beste. " +
-            "Das Spiel bleibt dabei offen. " + FeelTuner.KeysHint));
+            Loc.T("Drive a little with each version and say whether it is better or worse than the best so far. The game stays open while you do this. ") + FeelTuner.KeysHint));
 
-        AddHeading(layout, "Eine Version direkt wählen");
+        AddHeading(layout, Loc.T("Choose a version directly"));
         var versions = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 420 };
         var presets = FfbTuning.Presets.Append(FfbTuning.Original).ToList();
         versions.Items.AddRange(presets.Select(p => $"{p.Name}: {p.Description}").ToArray<object>());
@@ -390,9 +388,9 @@ internal sealed class MainForm : Form
         AddWide(layout, versions);
 
         var text = new TextBox { Width = 420 };
-        var copy = new Button { Text = "Kopieren", AutoSize = true };
+        var copy = new Button { Text = Loc.T("Copy"), AutoSize = true };
         copy.Click += (_, _) => Clipboard.SetText(FfbTuning.ToText(_app.Config.ForceFeedback));
-        var take = new Button { Text = "Übernehmen", AutoSize = true };
+        var take = new Button { Text = Loc.T("Apply"), AutoSize = true };
         take.Click += (_, _) =>
         {
             if (FfbTuning.TryParse(text.Text, _app.Config.ForceFeedback, out var feel))
@@ -401,53 +399,53 @@ internal sealed class MainForm : Form
             }
             else
             {
-                MessageBox.Show(this, "Dieser Text ist keine gültige Einstellung. Er beginnt mit FFB2.", "Einstellung übernehmen",
+                MessageBox.Show(this, Loc.T("This text is not a valid setting. It has to start with FFB3."), Loc.T("Apply setting"),
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         };
-        AddHeading(layout, "Einstellung als Text");
+        AddHeading(layout, Loc.T("Setting as text"));
         AddWide(layout, text);
         AddWide(layout, Row(copy, take));
 
-        AddHeading(layout, "Xbox-Modus");
-        AddSlider(layout, "Zentrierung", 0, 100, ffb.CenteringPercent, "{0} %",
+        AddHeading(layout, Loc.T("Xbox mode"));
+        AddSlider(layout, Loc.T("Centering"), 0, 100, ffb.CenteringPercent, "{0} %",
             v => Update(c => c with { ForceFeedback = c.ForceFeedback with { CenteringPercent = v } }));
-        AddSlider(layout, "Vibration", 0, 200, ffb.RumbleScale * 100, "{0} %",
+        AddSlider(layout, Loc.T("Vibration"), 0, 200, ffb.RumbleScale * 100, "{0} %",
             v => Update(c => c with { ForceFeedback = c.ForceFeedback with { RumbleScale = v / 100.0 } }));
 
-        AddHeading(layout, "Test");
+        AddHeading(layout, Loc.T("Test"));
         var tests = new FlowLayoutPanel { AutoSize = true };
-        AddTest(tests, "Drücken links", TestEffect.PushLeft);
-        AddTest(tests, "Drücken rechts", TestEffect.PushRight);
-        AddTest(tests, "Feder", TestEffect.Spring);
-        AddTest(tests, "Vibration", TestEffect.Vibration);
-        var stop = new Button { Text = "Stopp", AutoSize = true };
+        AddTest(tests, Loc.T("Push left"), TestEffect.PushLeft);
+        AddTest(tests, Loc.T("Push right"), TestEffect.PushRight);
+        AddTest(tests, Loc.T("Spring"), TestEffect.Spring);
+        AddTest(tests, Loc.T("Vibration"), TestEffect.Vibration);
+        var stop = new Button { Text = Loc.T("Stop"), AutoSize = true };
         stop.Click += (_, _) => _app.Service.StopTest();
         tests.Controls.Add(stop);
         AddWide(layout, tests);
 
-        var measure = new Button { Text = "Lenkrad vermessen …", AutoSize = true };
+        var measure = new Button { Text = Loc.T("Measure the wheel …"), AutoSize = true };
         measure.Click += async (_, _) => await MeasureAsync(measure);
-        var pack = new Button { Text = "Alle Protokolle speichern …", AutoSize = true };
+        var pack = new Button { Text = Loc.T("Save all logs …"), AutoSize = true };
         pack.Click += (_, _) => SaveLogs();
         AddWide(layout, Row(measure, pack));
         var record = new CheckBox
         {
-            Text = "Fahrten aufzeichnen (für die Fehlersuche, etwa 5 MB pro Minute)",
+            Text = Loc.T("Record drives (for troubleshooting, about 5 MB per minute)"),
             AutoSize = true,
             Checked = _app.Config.RecordDrives,
         };
         record.CheckedChanged += (_, _) => Update(c => c with { RecordDrives = record.Checked });
         AddWide(layout, record);
 
-        var invert = new CheckBox { Text = "Kräfte links/rechts umkehren", AutoSize = true, Checked = ffb.InvertForces };
+        var invert = new CheckBox { Text = Loc.T("Reverse forces left/right"), AutoSize = true, Checked = ffb.InvertForces };
         invert.CheckedChanged += (_, _) => Update(c => c with
         {
             ForceFeedback = c.ForceFeedback with { InvertForces = invert.Checked },
         });
         AddWide(layout, invert);
         AddWide(layout, NewHint(
-            "\"Drücken links\" muss das Lenkrad nach links ziehen. Nur wenn nicht: \"Kräfte links/rechts umkehren\" anhaken."));
+            Loc.T("\"Push left\" has to pull the wheel to the left. Only if it does not: check \"Reverse forces left/right\".")));
 
         void Refresh()
         {
@@ -458,7 +456,7 @@ internal sealed class MainForm : Form
             _loading = false;
             text.Text = FfbTuning.ToText(feel);
             status.Text = tuner.Status;
-            start.Text = tuner.Running ? "Mit der besten aufhören" : "Suche starten";
+            start.Text = tuner.Running ? Loc.T("Stop with the best one") : Loc.T("Start the search");
             better.Enabled = worse.Enabled = compare.Enabled = tuner.Running;
         }
 
@@ -475,37 +473,36 @@ internal sealed class MainForm : Form
     private async Task MeasureAsync(Button button)
     {
         if (MessageBox.Show(this,
-                "Das Lenkrad dreht sich gleich etwa 45 Sekunden lang von selbst, auch ruckartig.\r\n\r\n" +
-                "Bitte das Spiel beenden, das Lenkrad gut befestigen und nicht anfassen.",
-                "Lenkrad vermessen", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK)
+                Loc.T("The wheel is about to turn by itself for about 45 seconds, sometimes abruptly.\r\n\r\nPlease close the game, mount the wheel firmly and do not touch it."),
+                Loc.T("Measure the wheel"), MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK)
         {
             return;
         }
 
         button.Enabled = false;
-        button.Text = "Misst …";
+        button.Text = Loc.T("Measuring …");
         try
         {
             Directory.CreateDirectory(Logs.Folder);
-            var file = Path.Combine(Logs.Folder, $"messung-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+            var file = Path.Combine(Logs.Folder, $"measurement-{DateTime.Now:yyyyMMdd-HHmmss}.log");
             var result = await Task.Run(() =>
             {
                 using var writer = TextWriter.Synchronized(new StreamWriter(file));
                 using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
                 return _app.Service.Measure(writer.WriteLine, limit.Token);
             });
-            _app.Log.Add($"Messung: {result}");
-            MessageBox.Show(this, result, "Lenkrad vermessen");
+            _app.Log.Add(Loc.F($"Measurement: {result}"));
+            MessageBox.Show(this, result, Loc.T("Measure the wheel"));
         }
         catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException or IOException)
         {
-            _app.Log.Add($"Messung abgebrochen: {ex.Message}");
-            MessageBox.Show(this, $"Messung abgebrochen: {ex.Message}", "Lenkrad vermessen");
+            _app.Log.Add(Loc.F($"Measurement canceled: {ex.Message}"));
+            MessageBox.Show(this, Loc.F($"Measurement canceled: {ex.Message}"), Loc.T("Measure the wheel"));
         }
         finally
         {
             button.Enabled = true;
-            button.Text = "Lenkrad vermessen …";
+            button.Text = Loc.T("Measure the wheel …");
         }
     }
 
@@ -513,9 +510,9 @@ internal sealed class MainForm : Form
     {
         using var dialog = new SaveFileDialog
         {
-            Title = "Alle Protokolle speichern",
-            FileName = $"ffbwheel-protokolle-{DateTime.Now:yyyyMMdd-HHmm}.zip",
-            Filter = "Zip-Datei|*.zip",
+            Title = Loc.T("Save all logs"),
+            FileName = $"ffbwheel-logs-{DateTime.Now:yyyyMMdd-HHmm}.zip",
+            Filter = Loc.T("Zip file|*.zip"),
         };
         if (dialog.ShowDialog(this) != DialogResult.OK)
         {
@@ -525,11 +522,11 @@ internal sealed class MainForm : Form
         try
         {
             Logs.Pack(dialog.FileName, _app.Config, _app.Log.Snapshot());
-            _app.Log.Add($"Protokolle gespeichert: {dialog.FileName}");
+            _app.Log.Add(Loc.F($"Logs saved: {dialog.FileName}"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, $"Speichern fehlgeschlagen: {ex.Message}", "Protokolle speichern",
+            MessageBox.Show(this, Loc.F($"Saving failed: {ex.Message}"), Loc.T("Save logs"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
@@ -547,7 +544,7 @@ internal sealed class MainForm : Form
 
     private TabPage BuildLogTab()
     {
-        var page = new TabPage("Protokoll");
+        var page = new TabPage(Loc.T("Log"));
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -562,12 +559,12 @@ internal sealed class MainForm : Form
     {
         if (!File.Exists(GameInstaller.BridgeDllPath))
         {
-            MessageBox.Show(this, $"Die Ersatz-DLL fehlt: {GameInstaller.BridgeDllPath}", "Spiel einrichten",
+            MessageBox.Show(this, Loc.F($"The replacement DLL is missing: {GameInstaller.BridgeDllPath}"), Loc.T("Set up a game"),
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
-        using var dialog = new FolderBrowserDialog { Description = "Installationsordner des Spiels wählen" };
+        using var dialog = new FolderBrowserDialog { Description = Loc.T("Choose the installation folder of the game") };
         if (dialog.ShowDialog(this) != DialogResult.OK)
         {
             return;
@@ -587,9 +584,8 @@ internal sealed class MainForm : Form
         if (plan.SdkBuiltIn)
         {
             var answer = MessageBox.Show(this,
-                "Das Spiel enthält die Logitech-Schnittstelle vermutlich fest eingebaut. Dann lädt es die Ersatz-DLL " +
-                "nicht, aber der DirectInput-Adapter kann helfen.\r\n\r\nStattdessen den DirectInput-Adapter einrichten?",
-                "Spiel einrichten", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                Loc.T("The game probably has the Logitech interface built in. In that case it does not load the replacement DLL, but the DirectInput adapter can help.\r\n\r\nSet up the DirectInput adapter instead?"),
+                Loc.T("Set up a game"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (answer == DialogResult.Yes)
             {
                 InstallAdapter(plan);
@@ -603,39 +599,35 @@ internal sealed class MainForm : Form
         }
 
         var text = plan.GameMentionsLogitech
-            ? $"Das Spiel nutzt die Logitech-Schnittstelle ({string.Join(", ", plan.DllNames)}).\r\n\r\n" +
-              $"Die Ersatz-DLL wird nach\r\n{plan.Folder}\r\nkopiert. Eine vorhandene Datei wird gesichert.\r\n\r\nFortfahren?"
-            : "In diesem Ordner war kein Hinweis auf die Logitech-Schnittstelle zu finden (kopiergeschützte " +
-              "Spiele verbergen das manchmal). Trotzdem ausprobieren?\r\n\r\n" + $"Ziel: {plan.Folder}";
+            ? Loc.F($"The game uses the Logitech interface ({string.Join(", ", plan.DllNames)}).\r\n\r\nThe replacement DLL will be copied to\r\n{plan.Folder}\r\nAn existing file is backed up.\r\n\r\nContinue?")
+            : Loc.F($"There was no sign of the Logitech interface in this folder (copy-protected games sometimes hide it). Try it anyway?\r\n\r\nTarget: {plan.Folder}");
         if (plan.Is64Bit == false)
         {
-            text += "\r\n\r\nAchtung: Das Spiel ist 32-bit, die Ersatz-DLL gibt es nur in 64-bit. " +
-                    "Für dieses Spiel besser den DirectInput-Adapter nehmen.";
+            text += Loc.T("\r\n\r\nWarning: The game is 32-bit, but the replacement DLL only exists in 64-bit. The DirectInput adapter is the better choice for this game.");
         }
 
-        if (MessageBox.Show(this, text, "Spiel einrichten", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        if (MessageBox.Show(this, text, Loc.T("Set up a game"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
         {
             return;
         }
 
         var ok = GameInstaller.Install(plan);
         if (ok) _app.RememberGame(plan.Folder, installed: true);
-        _app.Log.Add(ok ? $"Logitech-Ersatz-DLL eingerichtet in {plan.Folder}." : $"Einrichten in {plan.Folder} fehlgeschlagen.");
+        _app.Log.Add(ok ? Loc.F($"Logitech replacement DLL set up in {plan.Folder}.") : Loc.F($"Setting up in {plan.Folder} failed."));
         MessageBox.Show(this,
             ok
-                ? "Fertig. Spiel starten; sobald es das Lenkrad nutzt, steht das im Protokoll.\r\n" +
-                  "Welche Funktionen das Spiel aufruft, steht in %LOCALAPPDATA%\\FfbWheel\\logi-bridge.log."
-                : "Kopieren fehlgeschlagen oder abgelehnt.",
-            "Spiel einrichten", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                ? Loc.T("Done. Start the game; as soon as it uses the wheel, the log says so.\r\nThe functions the game calls are listed in %LOCALAPPDATA%\\FfbWheel\\logi-bridge.log.")
+                : Loc.T("Copying failed or was declined."),
+            Loc.T("Set up a game"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
     }
 
     /// <summary>Puts the dinput8.dll adapter into a game folder (asks for the folder if no plan is given).</summary>
     private void InstallAdapter(GameInstaller.Plan? plan)
     {
-        const string title = "DirectInput-Adapter einrichten";
+        var title = Loc.T("Set up the DirectInput adapter");
         if (plan is null)
         {
-            using var dialog = new FolderBrowserDialog { Description = "Installationsordner des Spiels wählen" };
+            using var dialog = new FolderBrowserDialog { Description = Loc.T("Choose the installation folder of the game") };
             if (dialog.ShowDialog(this) != DialogResult.OK)
             {
                 return;
@@ -655,24 +647,20 @@ internal sealed class MainForm : Form
         var source = GameInstaller.ProxyDllPath(plan.Is64Bit ?? true);
         if (!File.Exists(source))
         {
-            MessageBox.Show(this, $"Der Adapter fehlt: {source}", title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, Loc.F($"The adapter is missing: {source}"), title, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
         var notes = new List<string>();
         if (!_app.Config.Output.LogitechBridge)
         {
-            notes.Add("„Lenkrad als Logitech G29 anbieten“ ist aus: Dann sieht das Spiel die Achsen und " +
-                      "Tasten in der eigenen Belegung des Lenkrads statt wie bei einem G29.");
+            notes.Add(Loc.T("“Present the wheel as a Logitech G29” is off: the game then sees the wheel's own axes and buttons instead of those of a G29."));
         }
 
-        var bits = plan.Is64Bit switch { true => "64-bit", false => "32-bit", null => "unbekannt, nehme 64-bit" };
-        var text = "Der Adapter (dinput8.dll) gibt das Lenkrad im Spiel als Logitech G29 aus. Er ist für Spiele " +
-                   "gedacht, die nur Logitech-Lenkräder annehmen und die Ersatz-DLL nicht laden.\r\n\r\n" +
-                   $"Ziel: {plan.Folder}\r\nSpiel: {bits}\r\n" +
-                   "Eine vorhandene dinput8.dll (z. B. von einem Mod) wird gesichert und weiter mitbenutzt." +
-                   (notes.Count > 0 ? "\r\n\r\nHinweis:\r\n- " + string.Join("\r\n- ", notes) : "") +
-                   "\r\n\r\nFortfahren?";
+        var bits = plan.Is64Bit switch { true => Loc.T("64-bit"), false => Loc.T("32-bit"), null => Loc.T("unknown, using 64-bit") };
+        var text = Loc.F($"The adapter (dinput8.dll) presents the wheel to the game as a Logitech G29. It is meant for games that only accept Logitech wheels and do not load the replacement DLL.\r\n\r\nTarget: {plan.Folder}\r\nGame: {bits}\r\nAn existing dinput8.dll (e.g. from a mod) is backed up and still used.") +
+                   (notes.Count > 0 ? Loc.T("\r\n\r\nNotes:\r\n- ") + string.Join("\r\n- ", notes) : "") +
+                   Loc.T("\r\n\r\nContinue?");
         if (MessageBox.Show(this, text, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
         {
             return;
@@ -680,18 +668,17 @@ internal sealed class MainForm : Form
 
         var ok = GameInstaller.InstallProxy(plan);
         if (ok) _app.RememberGame(plan.Folder, installed: true);
-        _app.Log.Add(ok ? $"DirectInput-Adapter eingerichtet in {plan.Folder}." : $"Einrichten in {plan.Folder} fehlgeschlagen.");
+        _app.Log.Add(ok ? Loc.F($"DirectInput adapter set up in {plan.Folder}.") : Loc.F($"Setting up in {plan.Folder} failed."));
         MessageBox.Show(this,
             ok
-                ? "Fertig. Spiel starten; sobald es das Lenkrad über den Adapter liest, steht das im Protokoll.\r\n" +
-                  "Was der Adapter tut, steht in %LOCALAPPDATA%\\FfbWheel\\dinput8-proxy.log."
-                : "Kopieren fehlgeschlagen oder abgelehnt.",
+                ? Loc.T("Done. Start the game; as soon as it reads the wheel through the adapter, the log says so.\r\nWhat the adapter does is listed in %LOCALAPPDATA%\\FfbWheel\\dinput8-proxy.log.")
+                : Loc.T("Copying failed or was declined."),
             title, MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
     }
 
     private void RemoveFromGame()
     {
-        using var dialog = new FolderBrowserDialog { Description = "Ordner, in dem die Ersatz-DLL oder der Adapter liegt" };
+        using var dialog = new FolderBrowserDialog { Description = Loc.T("Folder that contains the replacement DLL or the adapter") };
         if (dialog.ShowDialog(this) != DialogResult.OK)
         {
             return;
@@ -703,14 +690,14 @@ internal sealed class MainForm : Form
             .ToList();
         if (folders.Count == 0)
         {
-            MessageBox.Show(this, "Hier ist weder Ersatz-DLL noch Adapter eingerichtet.", "Aus Spiel entfernen");
+            MessageBox.Show(this, Loc.T("Neither the replacement DLL nor the adapter is set up here."), Loc.T("Remove from a game"));
             return;
         }
 
         var ok = folders.All(f => GameInstaller.Uninstall(f!));
         if (ok) folders.ForEach(f => _app.RememberGame(f!, installed: false));
-        MessageBox.Show(this, ok ? "Entfernt, Originaldateien wiederhergestellt." : "Entfernen fehlgeschlagen.",
-            "Aus Spiel entfernen", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        MessageBox.Show(this, ok ? Loc.T("Removed, original files restored.") : Loc.T("Removing failed."),
+            Loc.T("Remove from a game"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
     }
 
     private void AddTest(FlowLayoutPanel panel, string text, TestEffect effect)

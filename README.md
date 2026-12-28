@@ -1,232 +1,233 @@
-# FFB Wheel – Force-Feedback-Lenkräder am Windows-PC
+# FFB Wheel – force feedback wheels on Windows PCs
 
-Bisher unterstützt: FR-TEC FR-Force. Andere Lenkräder brauchen noch eine eigene Belegung.
+Makes the **FR-TEC FR-Force Racing Wheel** (USB `11FF:FF47`, PS4 / Xbox / PC) work on the PC, mainly for
+Need for Speed. Other wheels are not supported yet; they need their own button layout.
 
-Tool für das **FR-TEC FR-Force Racing Wheel** (USB `11FF:FF47`, PS4 / Xbox / PC), hauptsächlich
-für Need for Speed. Das Lenkrad beherrscht den USB-Standard für Force Feedback (HID PID).
-Windows und Spiele mit DirectInput können es daher **direkt** benutzen, ohne Treiber und ohne
-dieses Tool.
+The wheel uses the USB standard for force feedback (HID PID). Windows and games with DirectInput can
+therefore use it **directly**, without a driver and without this tool. The tool helps where that is not
+enough:
 
-Das Tool hilft dort, wo das nicht reicht:
+- **Games for Logitech wheels only** (NFS Payback, NFS Heat): presents the wheel as a Logitech G29.
+- **Games that only give "real" steering wheels force feedback:** registers it with Windows as a
+  steering wheel instead of a joystick.
+- **Games for gamepads only:** additional Xbox 360 controller, vibration goes to the wheel.
+- Live view, calibration, force tests, log.
 
-- **Spiele nur für Logitech-Lenkräder** (NFS Payback): gibt das Lenkrad als Logitech G29 aus.
-- **Spiele, die nur „echten“ Lenkrädern Force Feedback geben** (NFS Heat): meldet es bei Windows
-  als Lenkrad statt als Joystick an.
-- **Spiele nur für Gamepads:** zusätzlicher Xbox-360-Controller, Vibration geht ans Lenkrad.
-- Live-Anzeige, Kalibrierung, Kraft-Tests, Protokoll.
+As long as none of these needs forces, the tool sends nothing to the wheel, so it does not get in the
+way of games with their own force feedback.
 
-Solange keine dieser Funktionen Kräfte braucht, schickt das Tool nichts ans Lenkrad. So kommt es
-Spielen mit eigenem Force Feedback nicht in die Quere.
+The app is in German if Windows is set to German, and in English otherwise.
 
-**Download:** [neueste Version](https://github.com/maxnowack/ffb-wheel/releases/latest)
+**Download:** [latest version](https://github.com/maxnowack/ffb-wheel/releases/latest)
 
-## Einrichtung unter Windows 10/11
+## Setup on Windows 10/11
 
-1. Schalter auf der Rückseite des Lenkrads auf **900°** stellen, Lenkrad anstecken.
-2. `FfbWheel-Setup.exe` starten → **Installieren** → Administrator-Abfrage bestätigen.
-3. Spiel starten.
+1. Set the switch on the back of the wheel to **900°** and plug in the wheel.
+2. Start `FfbWheel-Setup.exe` → **Install** → confirm the administrator prompt.
+3. Start the game.
 
-Das Setup erledigt alles in einem Durchgang:
+The setup does everything in one go:
 
-- installiert das Tool nach `C:\Program Files\FfbWheel` und startet es künftig mit Windows,
-- meldet das Lenkrad bei Windows als Lenkrad an (auch systemweit),
-- installiert [ViGEmBus](https://github.com/nefarius/ViGEmBus) 1.22.0 für den virtuellen Xbox-Controller
-  (Download von der offiziellen Seite, nur mit passender Prüfsumme),
-- findet NFS Payback und NFS Heat (EA App, Origin, Steam) und richtet sie ein. Steam-Spiele
-  erkennt es an der App-Nummer, egal in welcher Bibliothek sie liegen. Später installierte
-  Spiele übernimmt das laufende Tool. Spiele mit Cheat-Schutz bleiben unverändert.
+- installs the tool to `C:\Program Files\FfbWheel` and starts it with Windows from then on,
+- registers the wheel with Windows as a steering wheel (system-wide, too),
+- installs [ViGEmBus](https://github.com/nefarius/ViGEmBus) 1.22.0 for the virtual Xbox controller
+  (downloaded from the official page, only run if the checksum matches),
+- finds NFS Payback and NFS Heat (EA app, Origin, Steam) and sets them up. It recognizes Steam games by
+  their app ID, no matter which library they are in. The running tool takes care of games installed
+  later. Games with anti-cheat protection stay unchanged.
 
-Alle Tasten, Pedale und der Lenkwinkel sind voreingestellt; ändern geht später im Fenster des Tools.
-Entfernen: *Windows-Einstellungen → Apps*. vJoy, Zadig und WinUSB werden **nicht** gebraucht. Wurde das
-Lenkrad mit Zadig umgestellt, sehen Spiele es nicht mehr; dann den Treiber im Geräte-Manager wieder
-deinstallieren.
+All buttons, the pedals and the steering angle are preset; you can change them later in the tool's window.
+To remove it: *Windows Settings → Apps*. vJoy, Zadig and WinUSB are **not** needed. If the wheel was
+switched to another driver with Zadig, games no longer see it; uninstall that driver in Device Manager.
 
-`FfbWheel-win-x64.zip` enthält das Tool ohne Installation und das Diagnose-Tool.
+### Switching force feedback on and off
 
-Zum Weitergeben ist `FFB-Wheel-<Version>.zip` da: Setup, `LIESMICH.txt` für Nutzer, Lizenzen und Prüfsumme.
-`build-windows.sh` baut es.
+In the menu of the icon in the notification area (*Force feedback*) or in the window under *Force
+feedback*. Off means that the wheel gets no forces in any game. Only the stop at the end of the steering
+angle remains, so that you can feel where it ends. For games using the Logitech interface, the tool plays
+zero force and leaves the motor on, because this wheel does not reliably obey the "motor off" command.
+For other games that command is the only option; the tool repeats it every quarter of a second.
 
-### Force Feedback ein- und ausschalten
+### Finding your steering feel without closing the game
 
-Im Menü des Symbols im Infobereich (*Force Feedback*) oder im Fenster unter *Force Feedback*. Aus heißt:
-Das Lenkrad bekommt in keinem Spiel Kräfte. Nur der Anschlag am Ende des Lenkwinkels bleibt, damit man spürt, wo Schluss ist. Bei Spielen über die
-Logitech-Schnittstelle spielt das Tool dafür die Kraft null, der Motor bleibt an: Auf den Befehl „Motor aus“
-ist bei diesem Lenkrad kein Verlass. Bei anderen Spielen bleibt nur dieser Befehl, alle Viertelsekunde.
+A comparison starts under *Force feedback* (or in the game with Ctrl+Alt+F1): the tool plays different
+versions one after another, and the driver only says "better" or "worse". Very different versions come
+first, then small changes to the best one. You can stop at any time; the best one stays saved.
 
-### Fahrgefühl finden, ohne das Spiel zu beenden
-
-Unter *Force Feedback* (oder im Spiel mit Strg+Alt+F1) startet ein Vergleich: Das Tool spielt nacheinander
-verschiedene Versionen, der Fahrer sagt nur „besser“ oder „schlechter“. Zuerst kommen sehr verschiedene
-Versionen, danach kleine Änderungen an der besten. Aufhören geht jederzeit, die beste bleibt gespeichert.
-
-| Taste | Wirkung |
+| Shortcut | Effect |
 |---|---|
-| Strg+Alt+F1 | besser (startet auch die Suche) |
-| Strg+Alt+F2 | schlechter |
-| Strg+Alt+F3 | zwischen der neuen und der bisher besten wechseln |
-| Strg+Alt+F9 | Stelle in der Aufzeichnung markieren |
-| Strg+Alt+F10 | Force Feedback an/aus |
+| Ctrl+Alt+F1 | better (also starts the search) |
+| Ctrl+Alt+F2 | worse |
+| Ctrl+Alt+F3 | switch between the new version and the best so far |
+| Ctrl+Alt+F9 | mark this moment in the recording |
+| Ctrl+Alt+F10 | force feedback on/off |
 
-Alle Werte lassen sich auch als eine Textzeile (`FFB2 staerke=60 …`) kopieren und einfügen.
+All values can also be copied and pasted as one line of text (`FFB3 strength=60 …`).
 
-Was dahinter steckt: Spiele berechnen die Kraft aus einer Lenkposition, die schon einige Bilder alt ist.
-Ein leichtlaufendes Lenkrad schwingt dadurch hin und her. Das Tool lernt beim Fahren aus den Kräften des
-Spiels, wie stark die Reifen gerade zurückstellen und wie alt die Werte sind, und berechnet daraus mehrere
-hundert Mal pro Sekunde die Kraft für die aktuelle Lenkposition (`ForceReconstructor`). Dazu kommen Dämpfung
-und ein Anteil eigener Rückstellung. Das gilt für Spiele über die Logitech-Schnittstelle.
+How it works: games calculate the force from a steering position that is already a few frames old, which
+makes an easy-running wheel swing back and forth. While you drive, the tool learns from the game's forces
+how strongly the tires are pulling back and how old the values are. From that it computes the force for
+the current steering position several hundred times per second (`ForceReconstructor`), and adds damping
+and some centering of its own. This applies to games using the Logitech interface.
 
-Im Stand bleibt das Lenkrad stehen, wo man es hindreht; beim Anfahren stellt es sich zurück, umso stärker,
-je weiter es eingeschlagen ist und je mehr Gas man gibt (`RollingEstimate`). Ein Tempo sendet kein Spiel. Payback
-verrät es über Feder und Dämpfer: im Stand Feder 1 / Dämpfer 30, beim Losrollen gleitend zu 41 / 0. Ruhen die Räder
-im Stand, springt es auf 41 / 0 zurück; diesen Standardwert spielt das Tool nicht. Bei viel Einschlag und Vollgas sendet Payback
-sekundenlang gar keine Reifenkraft; solange Gas anliegt, gilt das Auto trotzdem als rollend.
+At a standstill the wheel stays where you turn it. When you pull away it returns to the center, more
+strongly the further it is turned and the more gas you give (`RollingEstimate`). No game sends its speed,
+but Payback gives it away through spring and damper: spring 1 / damper 30 at a standstill, blending to
+41 / 0 while pulling away. If the wheels are at rest, it jumps back to 41 / 0; the tool does not play this
+default. With a lot of steering and full throttle, Payback sends no tire force at all for seconds; the car
+still counts as rolling as long as you are on the gas.
 
-Anschlag, Vibration und Unfälle sind Teil der einen Lenkkraft (`GameShakes`) und brauchen keinen Effektspeicher
-des Lenkrads, der manchmal voll war.
+The end stop, vibration and collisions are part of the one steering force (`GameShakes`). They do not need
+the wheel's effect memory, which was sometimes full.
 
-Vier Eigenheiten aus den Aufzeichnungen mit Payback gleicht das Tool aus:
+The tool makes up for four quirks found in recordings with Payback:
 
-- Das Lenkrad verzählt sich manchmal um 17° und korrigiert das schlagartig (`PositionGuard`).
-- Payback setzt die Lenkkraft oft kurz auf null; die letzte Kraft bleibt so lange stehen.
-- Das Lenkrad spielt schwache Kräfte viel zu stark (`WheelResponse`, Kennlinie aus der Messung).
-- Feder und Dämpfer des Spiels rechnet das Tool selbst, statt sie dem Lenkrad zu überlassen.
+- The wheel sometimes miscounts by 17° and corrects that abruptly (`PositionGuard`).
+- Payback often sets the steering force to zero for a moment; the last force is held meanwhile.
+- The wheel plays weak forces far too strongly (`WheelResponse`, response curve from the measurement).
+- The tool computes the game's spring and damper itself instead of leaving them to the wheel.
 
-Aufgezeichnet wird nur mit *Fahrten aufzeichnen* unter *Force Feedback*; bei einer neuen Installation ist das aus.
-Aufzeichnungen in `%LOCALAPPDATA%\FfbWheel` (die letzten fünf bleiben erhalten, alle nutzen dieselbe Uhr):
+Drives are only recorded with *Record drives* under *Force feedback*; this is off in a new installation.
+Recordings are in `%LOCALAPPDATA%\FfbWheel` (the last five are kept, all use the same clock):
 
-- `kraefte-*.log`: Lenkung, Pedale, Tasten, Kraft des Spiels, gespielte Kraft, Modellwerte, Bewertungen
-- `spiel-*.log`: jeder Aufruf der Logitech-Schnittstelle durch das Spiel, auch die Drehzahl
-- `messung-*.log`: Ergebnis von *Lenkrad vermessen*
+- `forces-*.log`: steering, pedals, buttons, the game's force, played force, model values, ratings
+- `game-*.log`: every call the game makes to the Logitech interface
+- `measurement-*.log`: result of *Measure the wheel*
 
-*Alle Protokolle speichern …* packt sie mit den Einstellungen in eine Zip-Datei.
+*Save all logs …* packs them into a zip file together with the settings.
 
-### Update bei laufendem Spiel
+### Updating while the game is running
 
-Die DLLs im Spiel haben eine eigene Versionsnummer (`native/VERSION`). Ändert sich nur das Tool, bleiben sie
-unberührt, und das Setup läuft auch, während das Spiel offen ist. Nach Änderungen in `native/` die Nummer
-erhöhen; dann muss das Spiel beendet sein.
+The DLLs in the game have their own version number (`native/VERSION`). If only the tool changes, they are
+left alone and the setup works while the game is open. Increase the number after changes in `native/`; the
+game has to be closed for that update.
 
-### Lenkwinkel
+### Steering angle
 
-Der Schalter am Lenkrad bleibt auf 900°, das Tool begrenzt den Weg passend zum Spiel:
+The switch on the wheel stays at 900°, the tool limits the angle:
 
-- **Heat und Payback** (als G29): 540°, also 270° je Seite.
-- **Xbox-Modus:** 270°, weil Spiele die Gamepad-Lenkung auf kurze Wege auslegen.
-- **Andere Spiele mit DirectInput:** volle 900°.
+- **Heat and Payback** (as a G29): 540°, i.e. 270° per side.
+- **Xbox mode:** 270°, because games design gamepad steering for short travel.
+- **Other games with DirectInput:** the full 900°.
 
-Am Ende des begrenzten Wegs drückt das Lenkrad mit voller Kraft zurück (künstlicher Anschlag, über 12°
-ansteigend, unabhängig von der eingestellten Stärke). Mit Gewalt lässt er sich überdrehen. Beide Werte
-stehen unter *Einstellungen → Lenkung*. Steht der Schalter auf 270°, stimmen sie nicht.
+At the end of the limited range the wheel pushes back at full force (artificial end stop, rising over 12°,
+regardless of the strength you set). It can be overcome by force. Both values are under *Settings →
+Steering*. They are wrong if the switch is set to 270°.
 
-## Spiele
+## Games
 
-| Spiel | Empfehlung |
+| Game | Recommendation |
 |---|---|
-| Ältere NFS und andere Spiele mit DirectInput | Direkt, Force Feedback vom Spiel |
-| NFS Heat | Wird automatisch eingerichtet (als Logitech G29) |
-| NFS Payback | Wird automatisch eingerichtet (als Logitech G29), sonst Xbox-Modus |
-| Spiele nur für Gamepads | Xbox-Modus |
+| Older NFS and other games with DirectInput | Directly, force feedback from the game |
+| NFS Heat | Set up automatically (as a Logitech G29) |
+| NFS Payback | Set up automatically (as a Logitech G29), otherwise Xbox mode |
+| Games for gamepads only | Xbox mode |
 
-Die automatische Einrichtung wählt selbst: Lädt das Spiel das Logitech-SDK als DLL, bekommt es die
-Brücke. Ist das SDK fest eingebaut, bekommt es den Adapter. Ist beides nicht zu erkennen (Kopierschutz),
-bekommt es beide. Die folgenden Abschnitte braucht nur, wer das von Hand ändern will.
+The automatic setup decides by itself: if the game loads the Logitech SDK as a DLL, it gets the bridge. If
+the SDK is built in, it gets the adapter. If neither can be detected (copy protection), it gets both. You
+only need the following sections to change this by hand.
 
-### Als Lenkrad anmelden
+### Registering as a steering wheel
 
-Das Tool trägt für den aktuellen Benutzer einen Registry-Wert ein (`OEMData` mit dem Kennzeichen
-„Auto-Controller“). Ältere Spiele lesen ihn nur systemweit: *Einstellungen → Auch systemweit
-eintragen* (fragt nach Administratorrechten).
+The tool writes a registry value for the current user (`OEMData` with the "auto controller" flag). Older
+games only read it system-wide: *Settings → Also register system-wide* (asks for administrator rights).
 
-### Logitech-Brücke (NFS Payback)
+### Logitech bridge (NFS Payback)
 
-Eine eigene `LogitechSteeringWheelEnginesWrapper.dll` bildet das Lenkrad-SDK von Logitech nach.
+A custom `LogitechSteeringWheelEnginesWrapper.dll` reimplements the interface of Logitech's wheel SDK.
 
-Payback bringt das SDK nicht selbst mit, sondern lädt die DLL, die in der Registry eingetragen ist
-(normalerweise von G HUB): `HKLM\SOFTWARE\Classes\CLSID\{63BD165D-1584-4E75-AB56-08330350545F}\ServerBinary`.
-Fehlt der Eintrag, ignoriert das Spiel jedes Lenkrad. Das Setup trägt dort die eigene DLL ein und stellt
-beim Deinstallieren den vorherigen Wert wieder her. G HUB wird nicht gebraucht.
+Payback does not ship the SDK; it loads the DLL entered in the registry (normally by G HUB):
+`HKLM\SOFTWARE\Classes\CLSID\{63BD165D-1584-4E75-AB56-08330350545F}\ServerBinary`.
+Without this entry the game ignores every wheel. The setup enters its own DLL there and restores the
+previous value when it is uninstalled. G HUB is not needed.
 
-Lenkung, Pedale und Tasten kommen vom Tool, die Kräfte des Spiels gehen ans Lenkrad.
+Steering, pedals and buttons come from the tool; the game's forces go to the wheel.
 
-1. *Einstellungen → Spiel einrichten …* → Installationsordner wählen. Vorhandene Dateien werden
-   gesichert, *Aus Spiel entfernen …* stellt den Originalzustand wieder her.
-2. Spiel starten. Im Protokoll erscheint „Spiel nutzt das Lenkrad über die Logitech-Schnittstelle“.
-   Details stehen in `%LOCALAPPDATA%\FfbWheel\logi-bridge.log`.
+1. *Settings → Set up a game …* → choose the installation folder. Existing files are backed up;
+   *Remove from a game …* restores the original state.
+2. Start the game. The log shows "Game uses the wheel through the Logitech interface".
+   Details are in `%LOCALAPPDATA%\FfbWheel\logi-bridge.log`.
 
-Das klappt nur, wenn das Spiel das SDK als **DLL** lädt (nur 64-bit). `ffbwheel-cli scan-game
-<ordner>` prüft das vorab. Ist es fest eingebaut, ist der Adapter der Weg.
+This only works if the game loads the SDK as a **DLL** (64-bit only). `ffbwheel-cli scan-game <folder>`
+checks that beforehand. If the SDK is built in, use the adapter.
 
-### DirectInput-Adapter (fest eingebautes Logitech-SDK)
+### DirectInput adapter (built-in Logitech SDK)
 
-Eine eigene `dinput8.dll` im Spielordner reicht alles an Windows weiter und verändert nur das
-FR-TEC-Lenkrad: Das Spiel sieht ein **Logitech G29** mit dessen Achsen und Tasten. Force Feedback
-geht direkt ans Lenkrad.
+A custom `dinput8.dll` in the game folder passes everything on to Windows and only changes the FR-TEC
+wheel: the game sees a **Logitech G29** with its axes and buttons. Force feedback goes directly to the
+wheel.
 
-1. „Lenkrad als Logitech G29 anbieten“ angehakt lassen, das Tool muss laufen.
-2. *Einstellungen → DirectInput-Adapter einrichten …* → Installationsordner wählen.
-3. Spiel starten. Im Protokoll erscheint „Spiel liest das Lenkrad über den DirectInput-Adapter“.
-   Details stehen in `%LOCALAPPDATA%\FfbWheel\dinput8-proxy.log`.
+1. Leave "Present the wheel as a Logitech G29" checked; the tool has to be running.
+2. *Settings → Set up the DirectInput adapter …* → choose the installation folder.
+3. Start the game. The log shows "Game reads the wheel through the DirectInput adapter".
+   Details are in `%LOCALAPPDATA%\FfbWheel\dinput8-proxy.log`.
 
-Eine vorhandene `dinput8.dll` (z. B. von einem Mod) wird gesichert und weiter benutzt. Optionen in
-`ffbwheel-dinput8.ini` neben der DLL: `[dinput8]` mit `Model=G29|G27|DFGT|G920`, `ToolInput=0`,
+An existing `dinput8.dll` (e.g. from a mod) is backed up and still used. Options go into
+`ffbwheel-dinput8.ini` next to the DLL: `[dinput8]` with `Model=G29|G27|DFGT|G920`, `ToolInput=0`,
 `Enabled=0`.
 
-## Diagnose-Tool (Mac und Windows)
+## Diagnostics tool (Mac and Windows)
 
 ```bash
 dotnet run --project src/FfbWheel.Cli -- monitor
 ```
 
-`list`, `info`, `monitor`, `learn` (fragt Pedale und Tasten einzeln ab), `ffb push|sine|spring|damper <Stärke>`, `ffb endstop <Grad> [Druck]`, `scan-game <ordner>`.
-`ffb push 20` dreht das Lenkrad **bis zum Anschlag**: Hände weg oder festhalten.
+`list`, `info`, `monitor`, `learn` (asks for each pedal and button), `ffb push|sine|spring|damper <strength>`,
+`ffb endstop <degrees> [push]`, `scan-game <folder>`.
+`ffb push 20` turns the wheel **all the way to the stop**: keep your hands off or hold on to it.
 
-## Belegung
+## Button layout
 
-| Bedienelement | Signal | Als Logitech G29 |
+| Control | Signal | As a Logitech G29 |
 |---|---|---|
-| Lenkung | X (rechts = plus) | Lenkung |
-| Gas / Bremse | Z / Rz, 0–65535 | Gas / Bremse |
-| X/A, Kreis/B, Viereck/X, Dreieck/Y | Taste 1, 2, 3, 4 | dieselben |
-| L1, R1 | Taste 5, 6 | Schaltwippe links, rechts |
-| L2, R2 | Taste 7, 8 | L2, R2 |
-| Share, Options | Taste 9, 10 | dieselben |
-| L3, R3 | Taste 11, 12 | dieselben |
-| Home | Taste 13 | PS |
+| Steering | X (right = positive) | Steering |
+| Gas / brake | Z / Rz, 0–65535 | Gas / brake |
+| X/A, Circle/B, Square/X, Triangle/Y | Button 1, 2, 3, 4 | the same |
+| L1, R1 | Button 5, 6 | Left, right paddle shifter |
+| L2, R2 | Button 7, 8 | L2, R2 |
+| Share, Options | Button 9, 10 | the same |
+| L3, R3 | Button 11, 12 | the same |
+| Home | Button 13 | PS |
 
-Kupplung, eigene Schaltwippen und Schalthebel hat das Lenkrad nicht. Von der Eject-Taste kam am
-Mac kein Signal an; sie ist nicht belegt.
+The wheel has no clutch, no separate paddle shifters and no gear stick. The Eject button sent no signal on
+the Mac; it is not assigned.
 
-## Stand
+## Status
 
-**Am echten Lenkrad geprüft (Mac, 25.12.2026):** Verbindung, Lenkung, beide Pedale, Tasten,
-Steuerkreuz, konstante Kraft in beide Richtungen, Vibration, Feder und künstlicher Anschlag bei 540°.
+**Tried on Windows with the real wheel:** setup, NFS Payback as a Logitech G29 with force feedback, and the
+Xbox mode (versions up to 0.7.0).
 
-**Noch nicht geprüft:** alles unter Windows, insbesondere das
-Setup, ob Heat und Payback das Lenkrad als G29 annehmen und das Force Feedback in Spielen.
+**Not tried yet:** NFS Heat, and the changes since version 0.7.1.
 
-## Entwicklung
+## Development
 
-- Bauen: `./build-windows.sh` (auch auf dem Mac; braucht `brew install mingw-w64`)
+- Build: `./build-windows.sh` (also on a Mac; needs `brew install mingw-w64`)
 - Tests: `dotnet test tests/FfbWheel.Core.Tests`
 
-| Pfad | Inhalt |
+The build creates `FfbWheel-Setup.exe`, `FFB-Wheel-<version>.zip` to hand out (setup, `README.txt` for users,
+licenses, checksum) and `FfbWheel-win-x64.zip` with the portable tool and the diagnostics tool.
+
+Texts in the code are English and go through `Loc.T` / `Loc.F`; the German ones are in `German.cs`.
+
+| Path | Content |
 |---|---|
-| `src/FfbWheel.Core` | HID-Zugriff, PID-Reports, Effekte, Eingabeverarbeitung, `WheelService` |
-| `src/FfbWheel.Windows` | Xbox 360 über ViGEm, Logitech-Brücke, Anmeldung als Lenkrad |
-| `src/FfbWheel.App` | Tray-App und Setup (dieselbe Datei, als `FfbWheel-Setup.exe` benannt) |
-| `src/FfbWheel.Cli` | Diagnose-Tool |
-| `native/logi-bridge` | Ersatz-DLL für das Logitech-SDK (C) |
-| `native/dinput8-proxy` | DirectInput-Adapter für x64 und x86 (C++) |
+| `src/FfbWheel.Core` | HID access, PID reports, effects, input processing, `WheelService` |
+| `src/FfbWheel.Windows` | Xbox 360 through ViGEm, Logitech bridge, registration as a steering wheel |
+| `src/FfbWheel.App` | Tray app and setup (the same file, named `FfbWheel-Setup.exe`) |
+| `src/FfbWheel.Cli` | Diagnostics tool |
+| `native/logi-bridge` | Replacement DLL for the Logitech SDK (C) |
+| `native/dinput8-proxy` | DirectInput adapter for x64 and x86 (C++) |
 
-Einstellungen liegen in `%APPDATA%\FfbWheel\config.json` (Mac: `~/.config/FfbWheel/`).
+Settings are in `%APPDATA%\FfbWheel\config.json` (Mac: `~/.config/FfbWheel/`).
 
-Die ersten Commits unterstützten noch ein Thrustmaster-Lenkrad (I-Force, vJoy).
+The first commits supported a Thrustmaster wheel (I-Force, vJoy).
 
-## Lizenzen
+## Licenses
 
-FFB Wheel steht unter der [MIT-Lizenz](LICENSE). Lizenzen der enthaltenen Software: [LIZENZEN.txt](LIZENZEN.txt).
+FFB Wheel is available under the [MIT license](LICENSE). Licenses of the included software:
+[LICENSES.txt](LICENSES.txt).
 
-- [HidSharp](https://www.zer7.com/software/hidsharp): Apache-2.0. ViGEmBus wird beim Installieren geladen, nicht mitgeliefert.
-- Ersatz-DLL und Adapter enthalten keinen Code von Logitech. Sie geben das Lenkrad gegenüber dem
-  Spiel als Logitech-Modell aus. Das Projekt steht in keiner Verbindung zu Logitech, FR-TEC,
-  Electronic Arts oder Microsoft; die Namen gehören ihren Inhabern.
+- [HidSharp](https://www.zer7.com/software/hidsharp): Apache-2.0. ViGEmBus is downloaded during setup, not included.
+- The replacement DLL and the adapter contain no Logitech code. They present the wheel to the game as a
+  Logitech model. This project is not affiliated with Logitech, FR-TEC, Electronic Arts or Microsoft; the
+  names belong to their owners.

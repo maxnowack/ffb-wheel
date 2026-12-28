@@ -1,4 +1,4 @@
-FFB Wheel steht unter der MIT-Lizenz:
+FFB Wheel is available under the MIT license:
 
 MIT License
 
@@ -23,10 +23,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-FFB Wheel enthält Software anderer Hersteller. Hier stehen deren Lizenzen.
+FFB Wheel includes software by others. These are their licenses.
 
-ViGEmBus (BSD 3-Clause, https://github.com/nefarius/ViGEmBus) ist nicht enthalten; das Setup lädt
-das Original vom Hersteller.
+ViGEmBus (BSD 3-Clause, https://github.com/nefarius/ViGEmBus) is not included; the setup downloads
+the original from its maker.
 
 
 ================================================================================
@@ -255,7 +255,7 @@ SOFTWARE.
 
 
 ================================================================================
-mingw-w64 (Laufzeitteile in den DLLs)
+mingw-w64 (runtime parts in the DLLs)
 ================================================================================
 
 With exception of certain parts that are prominently marked as being

@@ -59,7 +59,7 @@ public static class GameFiles
     {
         if (!File.Exists(source))
         {
-            throw new FileNotFoundException($"Die Datei {source} fehlt.", source);
+            throw new FileNotFoundException(Loc.F($"The file {source} is missing."), source);
         }
 
         var target = Path.Combine(folder, name);

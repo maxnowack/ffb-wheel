@@ -5,9 +5,8 @@ namespace FfbWheel.App;
 /// <summary>Lets the driver try versions of the force feedback while the game keeps running.</summary>
 internal sealed class FeelTuner : IDisposable
 {
-    public const string KeysHint =
-        "Im Spiel: Strg+Alt+F1 besser · Strg+Alt+F2 schlechter · Strg+Alt+F3 mit der bisher besten vergleichen · " +
-        "Strg+Alt+F9 Stelle im Protokoll markieren · Strg+Alt+F10 Force Feedback an/aus";
+    public static string KeysHint { get; } =
+        Loc.T("In the game: Ctrl+Alt+F1 better · Ctrl+Alt+F2 worse · Ctrl+Alt+F3 compare with the best so far · Ctrl+Alt+F9 mark this moment in the log · Ctrl+Alt+F10 force feedback on/off");
 
     private readonly Func<FfbSettings> _get;
     private readonly Action<FfbSettings> _set;
@@ -28,15 +27,15 @@ internal sealed class FeelTuner : IDisposable
         free &= _hotkeys.Add(Keys.F2, () => Answer(false));
         free &= _hotkeys.Add(Keys.F3, Compare);
         free &= _hotkeys.Add(Keys.F9, () => Tell(
-            _recorder.Mark("Markierung") ? "Stelle markiert" : "Gerade läuft keine Aufzeichnung", 900));
+            _recorder.Mark("mark") ? Loc.T("Moment marked") : Loc.T("No recording is running"), 900));
         free &= _hotkeys.Add(Keys.F10, () =>
         {
             toggleForces();
-            Tell(_get().Enabled ? "Force Feedback an" : "Force Feedback aus", 700);
+            Tell(_get().Enabled ? Loc.T("Force feedback on") : Loc.T("Force feedback off"), 700);
         });
         if (!free)
         {
-            log("Einige Tastenkürzel (Strg+Alt+F1 bis F10) belegt schon ein anderes Programm.");
+            log(Loc.T("Another program already uses some of the shortcuts (Ctrl+Alt+F1 to F10)."));
         }
     }
 
@@ -47,10 +46,10 @@ internal sealed class FeelTuner : IDisposable
 
     public string Status => Finder switch
     {
-        null => "Noch nicht gestartet.",
-        { Finished: true } f => $"Fertig. Am besten war: {f.BestName}. Die Einstellung ist gespeichert.",
-        { ShowsCandidate: true } f => $"Du fährst Version {f.Number}: {f.CandidateName}. Besser oder schlechter als vorher?",
-        var f => $"Zum Vergleich fährst du die bisher beste: {f.BestName}.",
+        null => Loc.T("Not started yet."),
+        { Finished: true } f => Loc.F($"Done. The best one was: {f.BestName}. The setting is saved."),
+        { ShowsCandidate: true } f => Loc.F($"You are driving version {f.Number}: {f.CandidateName}. Better or worse than before?"),
+        var f => Loc.F($"For comparison you are driving the best so far: {f.BestName}."),
     };
 
     public bool Running => Finder is { Finished: false };
@@ -87,11 +86,11 @@ internal sealed class FeelTuner : IDisposable
         }
 
         var finder = Finder!;
-        var answer = $"{finder.CandidateName}: {(better ? "besser" : "schlechter")}";
+        var answer = $"{finder.CandidateName}: {(better ? "better" : "worse")}";
         _recorder.Mark(answer);
         _log(answer);
         finder.Answer(better);
-        ApplyCurrent((better ? "Besser – gemerkt. " : "Schlechter – verworfen. ") + Status, better ? 1200 : 500);
+        ApplyCurrent((better ? Loc.T("Better – noted. ") : Loc.T("Worse – discarded. ")) + Status, better ? 1200 : 500);
     }
 
     public void Compare()

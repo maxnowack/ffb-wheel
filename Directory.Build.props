@@ -7,7 +7,7 @@
     <Product>FFB Wheel</Product>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Copyright>Copyright © 2026 Max Nowack</Copyright>
-    <Version>0.7.2</Version>
+    <Version>0.8.0</Version>
     <!-- Lets the Windows-only projects build on macOS/Linux too (no running, just compiling). -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>

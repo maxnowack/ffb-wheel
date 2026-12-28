@@ -22,13 +22,13 @@ public readonly record struct ForceSample(
 /// </summary>
 public sealed class ForceRecorder : IDisposable
 {
-    public const string FilePrefix = "kraefte-";
+    public const string FilePrefix = "forces-";
 
     /// <summary>Written by the DLL inside the game: every call with its time.</summary>
-    public const string GameFilePrefix = "spiel-";
+    public const string GameFilePrefix = "game-";
 
     /// <summary>While this file exists, the DLL inside the game does not record (see logi_bridge.c).</summary>
-    public const string OffFile = "aufzeichnung-aus";
+    public const string OffFile = "recording-off";
 
     private const int KeepFiles = 5;
     private const long MaxBytes = 80_000_000;

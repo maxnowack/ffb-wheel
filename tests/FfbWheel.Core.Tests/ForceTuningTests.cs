@@ -116,9 +116,11 @@ public class ForceTuningTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.Equal(preset.Values, back);
         }
 
-        Assert.True(FfbTuning.TryParse(" FFB2 staerke=70\n", new FfbSettings { Damping = 0.9 }, out var one));
+        Assert.True(FfbTuning.TryParse(" FFB3 strength=70\n", new FfbSettings { Damping = 0.9 }, out var one));
         Assert.Equal((0.7, 0.9), (one.Strength, one.Damping));
-        foreach (var bad in new[] { "", "FFB2", "FFB1 staerke=5", "FFB2 staerke=500", "FFB2 staerke=-1", "FFB2 quatsch=1" })
+        Assert.True(FfbTuning.TryParse("FFB2 staerke=70 daempfung=20", new FfbSettings(), out var old));
+        Assert.Equal((0.7, 0.2), (old.Strength, old.Damping));
+        foreach (var bad in new[] { "", "FFB3", "FFB1 strength=5", "FFB3 strength=500", "FFB3 strength=-1", "FFB3 nonsense=1", "FFB2 strength=5" })
         {
             Assert.False(FfbTuning.TryParse(bad, new FfbSettings(), out _), bad);
         }
@@ -345,7 +347,7 @@ public class ForceTuningTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             for (var i = 0; i < 7; i++)
             {
-                File.WriteAllText(Path.Combine(folder, $"kraefte-2020010{i}-000000.log"), "");
+                File.WriteAllText(Path.Combine(folder, $"forces-2020010{i}-000000.log"), "");
             }
 
             using (var recorder = new ForceRecorder(folder, "1.2.3"))
@@ -356,16 +358,16 @@ public class ForceTuningTests(Xunit.Abstractions.ITestOutputHelper output)
                 recorder.Add(new ForceSample(100, 12.5, 30, 0.5, 0.25, 1.5, 7, 0.4, 0.01, 60, 0, 3000));
                 recorder.Add(new ForceSample(102, 13, 30, 0.5, 0.25, 1.5, 7)); // too soon
                 recorder.Add(new FfbFreeEffect(200));
-                Assert.True(recorder.Mark("besser"));
+                Assert.True(recorder.Mark("better"));
             }
 
             var files = Directory.GetFiles(folder).Order().ToArray();
             Assert.Equal(5, files.Length);
             var lines = File.ReadAllLines(files[^1]);
             Assert.Contains("1.2.3", lines[0]);
-            Assert.Contains("staerke=50", lines[1]);
+            Assert.Contains("strength=50", lines[1]);
             Assert.Equal("S;100;12.5;30;0.500;0.250;1.5;7;0.400;0.01000;60;0.00;3000;1.00;0.25;5;1.00;0.000", lines[2]);
-            Assert.Equal("M;100;besser", lines[^1]);
+            Assert.Equal("M;100;better", lines[^1]);
             Assert.Equal(5, lines.Length);
         }
         finally

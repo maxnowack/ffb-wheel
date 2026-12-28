@@ -29,7 +29,7 @@ public static class GameFinder
             }
             else
             {
-                log?.Invoke($"{known}: eingetragen, aber der Ordner fehlt: {folder}");
+                log?.Invoke(Loc.F($"{known}: registered, but the folder is missing: {folder}"));
             }
         }
 
@@ -59,8 +59,8 @@ public static class GameFinder
         // Steam's own records do not depend on what the folder is called.
         var steamLibraries = SteamLibraryFolders();
         log?.Invoke(steamLibraries.Count == 0
-            ? "Steam: nicht gefunden."
-            : $"Steam-Bibliotheken: {string.Join(", ", steamLibraries)}");
+            ? Loc.T("Steam: not found.")
+            : Loc.F($"Steam libraries: {string.Join(", ", steamLibraries)}"));
         foreach (var library in steamLibraries)
         {
             foreach (var (appId, folder) in Manifests(library))

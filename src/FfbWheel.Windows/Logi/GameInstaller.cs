@@ -123,14 +123,14 @@ public static class GameInstaller
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                LastError = $"Alte Dateien ließen sich nicht entfernen: {ex.Message}";
+                LastError = Loc.F($"Old files could not be removed: {ex.Message}");
                 return false;
             }
         }
 
         if (!IsUpToDate(plan.Folder))
         {
-            LastError = "Im Spielordner liegen noch Dateien einer älteren Version.";
+            LastError = Loc.T("Files of an older version are still in the game folder.");
             return false;
         }
 
@@ -168,7 +168,7 @@ public static class GameInstaller
     {
         if (files.FirstOrDefault(f => !File.Exists(f.Source)).Source is { } missing)
         {
-            LastError = $"Die Datei {missing} fehlt.";
+            LastError = Loc.F($"The file {missing} is missing.");
             return false;
         }
 
@@ -221,7 +221,7 @@ public static class GameInstaller
                 return true;
             }
 
-            LastError = "Kopieren als Administrator fehlgeschlagen.";
+            LastError = Loc.T("Copying as administrator failed.");
             return false;
         }
         catch (System.ComponentModel.Win32Exception ex)

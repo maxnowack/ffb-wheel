@@ -1,3 +1,4 @@
+using FfbWheel;
 using System.Text.Json;
 using FfbWheel.Wheel;
 
@@ -11,20 +12,20 @@ internal static class LearnWizard
 
     private static readonly string[] Steps =
     [
-        "Gaspedal ganz durchtreten und loslassen",
-        "Bremspedal ganz durchtreten und loslassen",
+        Loc.T("Press the gas pedal all the way down and release it"),
+        Loc.T("Press the brake pedal all the way down and release it"),
         "X / A",
-        "Kreis / B",
-        "Viereck / X",
-        "Dreieck / Y",
+        Loc.T("Circle / B"),
+        Loc.T("Square / X"),
+        Loc.T("Triangle / Y"),
         "L1 / LB",
         "R1 / RB",
         "L2 / LT",
         "R2 / RT",
         "L3 / LSB",
         "R3 / RSB",
-        "Share / View (linke kleine Taste)",
-        "Options / Menü (rechte kleine Taste)",
+        Loc.T("Share / View (small left button)"),
+        Loc.T("Options / Menu (small right button)"),
         "Home / PS / Xbox",
         "Eject",
     ];
@@ -50,12 +51,12 @@ internal static class LearnWizard
             }
         }
 
-        Console.WriteLine("Tasten des Lenkrads zuordnen");
-        Console.WriteLine("  Eingabetaste = gibt es nicht, überspringen");
-        Console.WriteLine("  Rücktaste    = einen Schritt zurück (vertippt)");
-        Console.WriteLine("  Q            = abbrechen");
+        Console.WriteLine(Loc.T("Assign the buttons of the wheel"));
+        Console.WriteLine(Loc.T("  Enter     = does not exist, skip"));
+        Console.WriteLine(Loc.T("  Backspace = one step back (wrong button)"));
+        Console.WriteLine(Loc.T("  Q         = cancel"));
         Console.WriteLine();
-        Console.WriteLine("Zum Start das Lenkrad kurz nach links und rechts drehen ...");
+        Console.WriteLine(Loc.T("To start, turn the wheel briefly to the left and right ..."));
         while (Read() is null)
         {
             if (Console.KeyAvailable && Console.ReadKey(true).Key == ConsoleKey.Q)
@@ -75,7 +76,7 @@ internal static class LearnWizard
             var (key, found) = WaitForControl(Read);
             if (key == ConsoleKey.Q)
             {
-                Console.WriteLine("abgebrochen, nichts gespeichert.");
+                Console.WriteLine(Loc.T("canceled, nothing saved."));
                 return 1;
             }
 
@@ -83,14 +84,14 @@ internal static class LearnWizard
             {
                 step = Math.Max(step - 1, 0);
                 results[step] = null;
-                Console.WriteLine("zurück");
+                Console.WriteLine(Loc.T("back"));
                 continue;
             }
 
             if (found is null)
             {
                 results[step++] = null;
-                Console.WriteLine("übersprungen");
+                Console.WriteLine(Loc.T("skipped"));
                 continue;
             }
 
@@ -98,10 +99,10 @@ internal static class LearnWizard
             var earlier = Array.FindIndex(results, 0, step, r => r?.Split(' ')[0] == control);
             if (earlier >= 0)
             {
-                Console.WriteLine($"{control}, das ist schon \"{Steps[earlier]}\".");
-                Console.Write("    J = stimmt, ist dieselbe Taste / andere Taste = nochmal: ");
-                var same = Console.ReadKey(true).Key == ConsoleKey.J;
-                Console.WriteLine(same ? "übernommen" : "nochmal");
+                Console.WriteLine(Loc.F($"{control}, that is already \"{Steps[earlier]}\"."));
+                Console.Write(Loc.T("    Y = correct, it is the same button / any other key = again: "));
+                var same = Console.ReadKey(true).Key is ConsoleKey.Y or ConsoleKey.J;
+                Console.WriteLine(same ? Loc.T("accepted") : Loc.T("again"));
                 if (!same)
                 {
                     continue;
@@ -109,7 +110,7 @@ internal static class LearnWizard
             }
             else
             {
-                Console.WriteLine($"erkannt: {found}");
+                Console.WriteLine(Loc.F($"detected: {found}"));
             }
 
             results[step++] = found;
@@ -122,7 +123,7 @@ internal static class LearnWizard
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         }));
         Console.WriteLine();
-        Console.WriteLine($"Fertig, danke! Gespeichert in {outputPath}");
+        Console.WriteLine(Loc.F($"Done, thank you! Saved in {outputPath}"));
         return 0;
     }
 
@@ -147,7 +148,7 @@ internal static class LearnWizard
             {
                 var button = System.Numerics.BitOperations.TrailingZeroCount(pressed);
                 WaitUntil(() => (read()!.Buttons & (1u << button)) == 0);
-                return (null, $"Taste{button + 1}");
+                return (null, $"Button{button + 1}");
             }
 
             if (now.Hat >= 0 && start.Hat < 0)
@@ -179,7 +180,7 @@ internal static class LearnWizard
                     return Math.Abs(value - rest) < 4000;
                 });
                 var name = new[] { "X", "Y", "Z", "Rx", "Ry", "Rz", "Slider" }[axis];
-                return (null, $"Achse{name} (los {rest}, gedrückt {peak})");
+                return (null, $"Axis{name} (released {rest}, pressed {peak})");
             }
 
             Thread.Sleep(5);

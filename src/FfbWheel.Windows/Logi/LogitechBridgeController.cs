@@ -34,7 +34,7 @@ public sealed class LogitechBridgeController : IVirtualController
         _log = log ?? (_ => { });
     }
 
-    public string Name => "Logitech-SDK-Brücke (G29)";
+    public string Name => Loc.T("Logitech SDK bridge (G29)");
 
     public event Action<FfbCommand>? ForceFeedback;
 
@@ -55,16 +55,16 @@ public sealed class LogitechBridgeController : IVirtualController
             var pid = _session.GameProcessId;
             var game = pid is { } id ? ProcessName(id) : "";
             _log(active
-                ? $"Spiel nutzt das Lenkrad über die Logitech-Schnittstelle{game}."
-                : "Spiel hat die Logitech-Schnittstelle beendet.");
+                ? Loc.F($"Game uses the wheel through the Logitech interface{game}.")
+                : Loc.T("Game has closed the Logitech interface."));
         };
         _session.ProxyActiveChanged += active =>
         {
             var pid = _session.ProxyProcessId;
             var game = pid is { } id ? ProcessName(id) : "";
             _log(active
-                ? $"Spiel liest das Lenkrad über den DirectInput-Adapter{game}."
-                : "Spiel liest nicht mehr über den DirectInput-Adapter.");
+                ? Loc.F($"Game reads the wheel through the DirectInput adapter{game}.")
+                : Loc.T("Game no longer reads through the DirectInput adapter."));
         };
 
         lock (_lock)
@@ -170,7 +170,7 @@ public sealed class LogitechBridgeController : IVirtualController
             catch (Exception ex)
             {
                 _pending.Clear();
-                _log($"Logitech-Brücke: {ex.Message}");
+                _log(Loc.F($"Logitech bridge: {ex.Message}"));
                 token.WaitHandle.WaitOne(1000);
             }
         }

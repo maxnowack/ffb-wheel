@@ -18,18 +18,15 @@ internal sealed class SetupForm : Form
 
     public SetupForm()
     {
-        Text = $"{AppInfo.Name} – Setup";
+        Text = Loc.F($"{AppInfo.Name} – Setup");
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
-        _text.Text = "Richtet das Lenkrad FR-TEC FR-Force komplett ein: Programm, Treiber, Anmeldung bei Windows und " +
-                     "Need for Speed Payback und Heat, falls sie installiert sind.\r\n\r\n" +
-                     "Bitte das Lenkrad anstecken und den Schalter auf der Rückseite auf 900° stellen. Spiele vorher " +
-                     "beenden. Windows fragt gleich einmal nach Administratorrechten.";
-        _action.Text = Installation.IsInstalled() ? "Aktualisieren" : "Installieren";
+        _text.Text = Loc.T("Sets up the FR-TEC FR-Force wheel completely: program, driver, registration with Windows, and Need for Speed Payback and Heat if they are installed.\r\n\r\nPlease plug in the wheel and set the switch on its back to 900°. Close all games first. Windows will ask for administrator rights once.");
+        _action.Text = Installation.IsInstalled() ? Loc.T("Update") : Loc.T("Install");
         _action.Click += async (_, _) => await OnActionAsync();
         AcceptButton = _action;
 
@@ -88,16 +85,16 @@ internal sealed class SetupForm : Form
                     Installation.FinishForUser(first);
                     break;
                 case null:
-                    error = "Ohne Administratorrechte geht es nicht. Bitte noch einmal versuchen und „Ja“ wählen.";
+                    error = Loc.T("This does not work without administrator rights. Please try again and choose “Yes”.");
                     break;
                 default:
-                    error = "Die Installation hat nicht geklappt. Der Grund steht unten.";
+                    error = Loc.T("The installation did not work. The reason is shown below.");
                     break;
             }
         }
         catch (Exception ex)
         {
-            error = $"Die Installation hat nicht geklappt: {ex.Message}";
+            error = Loc.F($"The installation did not work: {ex.Message}");
         }
 
         SetBusy(false);
@@ -106,14 +103,13 @@ internal sealed class SetupForm : Form
         if (error is not null)
         {
             _text.Text = error;
-            _action.Text = "Noch einmal versuchen";
+            _action.Text = Loc.T("Try again");
             return;
         }
 
         _done = true;
-        _text.Text = "Alles eingerichtet. Das Tool läuft im Infobereich der Taskleiste und startet mit Windows.\r\n\r\n" +
-                     "Einfach das Spiel starten und losfahren.";
-        _action.Text = "Schließen";
+        _text.Text = Loc.T("Everything is set up. The tool runs in the notification area of the taskbar and starts with Windows.\r\n\r\nJust start the game and drive.");
+        _action.Text = Loc.T("Close");
     }
 
     private void SetBusy(bool busy)

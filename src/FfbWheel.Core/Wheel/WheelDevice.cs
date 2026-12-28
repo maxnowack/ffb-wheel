@@ -4,7 +4,7 @@ namespace FfbWheel.Wheel;
 /// <param name="EffectMemory">Size of the wheel's effect memory in bytes.</param>
 public sealed record WheelDeviceInfo(string Name, int MaxEffects, int EffectMemory)
 {
-    public override string ToString() => $"{Name} ({MaxEffects} gleichzeitige Effekte)";
+    public override string ToString() => Loc.F($"{Name} ({MaxEffects} simultaneous effects)");
 }
 
 /// <summary>The connected wheel: reads inputs on its own thread and sends force feedback reports.</summary>

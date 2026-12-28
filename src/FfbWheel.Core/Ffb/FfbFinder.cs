@@ -12,16 +12,16 @@ public sealed class FfbFinder
 
     private static readonly Change[] Changes =
     [
-        new("kräftiger", (s, k) => s with { Strength = Math.Min(s.Strength * (1 + 0.3 * k), 1) }),
-        new("schwächer", (s, k) => s with { Strength = s.Strength / (1 + 0.3 * k) }),
-        new("ruhiger", (s, k) => s with { Damping = Math.Min(s.Damping + 0.2 * k, 1) }),
-        new("lebendiger", (s, k) => s with { Damping = Math.Max(s.Damping - 0.2 * k, 0) }),
-        new("weicher", (s, k) => s with { OwnShare = Math.Min(s.OwnShare + 0.25 * k, 1) }),
-        new("näher am Spiel", (s, k) => s with { OwnShare = Math.Max(s.OwnShare - 0.25 * k, 0) }),
-        new("schneller", (s, k) => s with { SmoothingMs = (int)(s.SmoothingMs / (1 + k)) }),
-        new("glatter", (s, k) => s with { SmoothingMs = Math.Min((int)((s.SmoothingMs + 5) * (1 + k)), 100) }),
-        new("mehr Vibration", (s, k) => s with { VibrationScale = Math.Min(s.VibrationScale + 0.4 * k, 2) }),
-        new("weniger Vibration", (s, k) => s with { VibrationScale = Math.Max(s.VibrationScale - 0.4 * k, 0) }),
+        new(Loc.T("stronger"), (s, k) => s with { Strength = Math.Min(s.Strength * (1 + 0.3 * k), 1) }),
+        new(Loc.T("weaker"), (s, k) => s with { Strength = s.Strength / (1 + 0.3 * k) }),
+        new(Loc.T("calmer"), (s, k) => s with { Damping = Math.Min(s.Damping + 0.2 * k, 1) }),
+        new(Loc.T("livelier"), (s, k) => s with { Damping = Math.Max(s.Damping - 0.2 * k, 0) }),
+        new(Loc.T("softer"), (s, k) => s with { OwnShare = Math.Min(s.OwnShare + 0.25 * k, 1) }),
+        new(Loc.T("closer to the game"), (s, k) => s with { OwnShare = Math.Max(s.OwnShare - 0.25 * k, 0) }),
+        new(Loc.T("faster"), (s, k) => s with { SmoothingMs = (int)(s.SmoothingMs / (1 + k)) }),
+        new(Loc.T("smoother"), (s, k) => s with { SmoothingMs = Math.Min((int)((s.SmoothingMs + 5) * (1 + k)), 100) }),
+        new(Loc.T("more vibration"), (s, k) => s with { VibrationScale = Math.Min(s.VibrationScale + 0.4 * k, 2) }),
+        new(Loc.T("less vibration"), (s, k) => s with { VibrationScale = Math.Max(s.VibrationScale - 0.4 * k, 0) }),
     ];
 
     private readonly Queue<FfbPreset> _versions;
@@ -40,7 +40,7 @@ public sealed class FfbFinder
 
     public FfbSettings Best { get; private set; }
 
-    public string BestName { get; private set; } = "Bisherige Einstellung";
+    public string BestName { get; private set; } = Loc.T("Previous setting");
 
     public FfbSettings Candidate { get; private set; }
 
@@ -115,7 +115,7 @@ public sealed class FfbFinder
             if (candidate != Best)
             {
                 Candidate = candidate;
-                CandidateName = $"Etwas {change.Name}";
+                CandidateName = Loc.F($"Slightly {change.Name}");
                 return;
             }
 

@@ -27,7 +27,7 @@ public class ForceReconstructorTests(Xunit.Abstractions.ITestOutputHelper output
         }
 
         output.WriteLine("immediate game: " + string.Join(" ", Swings(new FfbSettings { Rebuild = false, OwnShare = 0, SmoothingMs = 0 }, true).Select(s => s.ToString("F0"))));
-        Assert.True(all["Realistisch"].Average() < all["Original"].Average() / 4);
+        Assert.True(all["Realistic"].Average() < all["Original"].Average() / 4);
     }
 
     [Theory]
@@ -72,7 +72,7 @@ public class ForceReconstructorTests(Xunit.Abstractions.ITestOutputHelper output
         var summary = measurement.Run();
         output.WriteLine(summary);
         output.WriteLine(string.Join("\n", lines.Where(l => l[0] == 'R')));
-        Assert.DoesNotContain("nicht gefunden", summary);
+        Assert.DoesNotContain("not found", summary);
         Assert.Equal(0, manager.EffectCount);
         Assert.True(Math.Abs(wheel.Degrees) < 30);
         Assert.True(wheel.Farthest < 270);

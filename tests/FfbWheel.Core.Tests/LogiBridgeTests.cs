@@ -254,7 +254,7 @@ public class LogiBridgeSessionTests
     {
         private LogiBridgeSession? _session;
 
-        public string Name => "Logitech-SDK-Brücke (Test)";
+        public string Name => "Logitech SDK bridge (test)";
 
         public event Action<FfbCommand>? ForceFeedback;
 

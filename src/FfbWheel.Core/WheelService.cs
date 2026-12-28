@@ -220,7 +220,7 @@ public sealed class WheelService : IDisposable
     /// </summary>
     public string Measure(Action<string> write, CancellationToken cancel)
     {
-        var effects = _effects ?? throw new InvalidOperationException("Kein Lenkrad verbunden.");
+        var effects = _effects ?? throw new InvalidOperationException(Loc.T("No wheel connected."));
         StopTest();
         var measurement = new WheelMeasurement(effects, write, cancel);
         void OnMoved(WheelInputReport report, ControllerState state) => measurement.Moved(Degrees(report));
@@ -255,11 +255,11 @@ public sealed class WheelService : IDisposable
                 controller.ForceFeedback += OnForceFeedback;
                 controller.Rumble += OnRumble;
                 _connectedControllers.Add(controller);
-                Log?.Invoke($"{controller.Name} bereit.");
+                Log?.Invoke(Loc.F($"{controller.Name} ready."));
             }
             catch (Exception ex)
             {
-                Log?.Invoke($"{controller.Name} nicht verfügbar: {ex.Message}");
+                Log?.Invoke(Loc.F($"{controller.Name} not available: {ex.Message}"));
             }
         }
     }
@@ -304,7 +304,7 @@ public sealed class WheelService : IDisposable
                 {
                     if (ex.Message != lastError)
                     {
-                        Log?.Invoke($"Verbindung fehlgeschlagen: {ex.Message}");
+                        Log?.Invoke(Loc.F($"Connection failed: {ex.Message}"));
                         lastError = ex.Message;
                     }
                 }
@@ -368,7 +368,7 @@ public sealed class WheelService : IDisposable
             _effects.SetCentering(_config.Output.Mode == OutputMode.Xbox360);
         }
 
-        Log?.Invoke($"Verbunden: {transport.Description}");
+        Log?.Invoke(Loc.F($"Connected: {transport.Description}"));
         SetState(WheelConnectionState.Connected);
     }
 

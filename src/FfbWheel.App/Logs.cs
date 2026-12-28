@@ -19,8 +19,8 @@ internal static class Logs
             writer.Write(text);
         }
 
-        Add("einstellungen.json", ConfigStore.Serialize(config));
-        Add("protokoll.txt", string.Join(Environment.NewLine, windowLog));
+        Add("settings.json", ConfigStore.Serialize(config));
+        Add("log.txt", string.Join(Environment.NewLine, windowLog));
         Add("version.txt", $"{Application.ProductVersion}, {Environment.OSVersion}, {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         if (!Directory.Exists(Folder))
         {

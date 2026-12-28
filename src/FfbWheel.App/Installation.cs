@@ -81,7 +81,7 @@ internal static class Installation
         try
         {
             log.WriteLine($"{AppInfo.Name} {Application.ProductVersion.Split('+')[0]}, {DateTime.Now:yyyy-MM-dd HH:mm}");
-            log.WriteLine("Programm wird installiert ...");
+            log.WriteLine(Loc.T("Installing the program ..."));
             StopRunningTool(ParentId(args));
             CopyProgram();
             GameInstaller.ContentFolder = Folder; // this program runs from the download folder
@@ -90,41 +90,41 @@ internal static class Installation
         }
         catch (Exception ex)
         {
-            log.WriteLine($"Fehler: {ex.Message}");
+            log.WriteLine(Loc.F($"Error: {ex.Message}"));
             return 1;
         }
 
         // From here on, a failure leaves a working tool behind. Report it and go on.
         var restart = false;
-        Step(log, "Lenkrad wird bei Windows angemeldet ...", () =>
+        Step(log, Loc.T("Registering the wheel with Windows ..."), () =>
         {
             var known = WheelRegistration.IsRegisteredForMachine();
             WheelRegistration.WriteForMachine(24);
             if (HidWheelTransport.ListDevices().All(d => (d.VendorId, d.ProductId) != (HidWheelTransport.DefaultVendorId, HidWheelTransport.DefaultProductId)))
             {
-                log.WriteLine("Hinweis: Kein FR-TEC FR-Force gefunden. Ist es angesteckt? Andere Lenkräder werden noch nicht unterstützt.");
+                log.WriteLine(Loc.T("Note: No FR-TEC FR-Force found. Is it plugged in? Other wheels are not supported yet."));
             }
 
             // A game that is running would lose the wheel, so only restart it if that is necessary.
             if (known)
             {
-                log.WriteLine("Schon angemeldet.");
+                log.WriteLine(Loc.T("Already registered."));
             }
             else if (WheelRestart.TryRestart())
             {
-                log.WriteLine("Das angesteckte Lenkrad ist bereit.");
+                log.WriteLine(Loc.T("The connected wheel is ready."));
             }
         });
-        Step(log, "Lenkrad-Schnittstelle für Spiele wird eingetragen ...", () =>
+        Step(log, Loc.T("Registering the wheel interface for games ..."), () =>
         {
             var previous = LogitechSdkRegistration.Register(GameInstaller.BridgeDllPath);
-            log.WriteLine($"  {GameInstaller.BridgeDllPath}" + (previous is null ? "" : $" (vorher: {previous})"));
+            log.WriteLine($"  {GameInstaller.BridgeDllPath}" + (previous is null ? "" : Loc.F($" (previously: {previous})")));
         });
-        Step(log, "Treiber für den virtuellen Xbox-Controller ...", () =>
+        Step(log, Loc.T("Driver for the virtual Xbox controller ..."), () =>
         {
             if (ViGEmBusInstaller.IsInstalled())
             {
-                log.WriteLine("Schon vorhanden.");
+                log.WriteLine(Loc.T("Already installed."));
                 return;
             }
 
@@ -133,11 +133,11 @@ internal static class Installation
                 ? Path.Combine(args[index + 1], ViGEmBusInstaller.FileName)
                 : null;
             restart = ViGEmBusInstaller.Install(Folder, offline);
-            log.WriteLine("Installiert.");
+            log.WriteLine(Loc.T("Installed."));
         });
         // The user took a game out or switched this off: only update what is still set up.
         var onlyExisting = args.Contains(KeepGamesArgument);
-        Step(log, "Spiele werden gesucht und eingerichtet ...", () =>
+        Step(log, Loc.T("Looking for games and setting them up ..."), () =>
         {
             var results = AutoGameSetup.Run(allowElevation: true, refresh: true, skippedFolders: [], log.WriteLine, onlyExisting);
             foreach (var result in results)
@@ -145,25 +145,23 @@ internal static class Installation
                 log.WriteLine(Describe(result));
                 if (result.Outcome == GameSetupOutcome.Done)
                 {
-                    log.WriteLine($"  in {result.Folder}: " + string.Join(", ",
+                    log.WriteLine(Loc.F($"  in {result.Folder}: ") + string.Join(", ",
                         Directory.GetFiles(result.Folder, "*" + GameInstaller.MarkerSuffix).Select(Path.GetFileNameWithoutExtension)));
-                    log.WriteLine($"  Analyse: {result.ScanSummary}");
+                    log.WriteLine(Loc.F($"  Analysis: {result.ScanSummary}"));
                 }
             }
 
             if (onlyExisting)
             {
-                log.WriteLine("Nur schon eingerichtete Spiele aktualisiert (Einstellung im Tool).");
+                log.WriteLine(Loc.T("Only updated games that were already set up (as set in the tool)."));
             }
             else if (results.Count == 0)
             {
-                log.WriteLine("Need for Speed Payback oder Heat wurde nicht gefunden. " +
-                              "Installierst du sie später, richtet das Tool sie von selbst ein. " +
-                              "Sind sie schon installiert: im Tool „Spiel einrichten“ wählen.");
+                log.WriteLine(Loc.T("Need for Speed Payback or Heat was not found. If you install them later, the tool sets them up by itself. If they are already installed, choose “Set up a game” in the tool."));
             }
         });
 
-        log.WriteLine(restart ? "Fertig. Bitte Windows einmal neu starten." : "Fertig.");
+        log.WriteLine(restart ? Loc.T("Done. Please restart Windows once.") : Loc.T("Done."));
         return 0;
     }
 
@@ -174,8 +172,8 @@ internal static class Installation
             var failed = false;
             void Try(string text, Action action) => failed |= !Step(log, text, action);
 
-            Try("Tool wird beendet ...", () => StopRunningTool(ParentId(args)));
-            Try("Spiele werden zurückgesetzt ...", () =>
+            Try(Loc.T("Closing the tool ..."), () => StopRunningTool(ParentId(args)));
+            Try(Loc.T("Restoring the games ..."), () =>
             {
                 foreach (var game in GameFinder.Find())
                 {
@@ -183,7 +181,7 @@ internal static class Installation
                     {
                         if (!GameInstaller.Uninstall(folder))
                         {
-                            throw new IOException($"{folder} konnte nicht zurückgesetzt werden. Läuft das Spiel noch?");
+                            throw new IOException(Loc.F($"{folder} could not be restored. Is the game still running?"));
                         }
                     }
                 }
@@ -193,13 +191,13 @@ internal static class Installation
                 return 1; // Keep the tool so that removing it can be tried again.
             }
 
-            Try("Anmeldung des Lenkrads wird entfernt ...", WheelRegistration.RemoveForMachine);
-            Try("Lenkrad-Schnittstelle für Spiele wird ausgetragen ...", () =>
+            Try(Loc.T("Removing the wheel registration ..."), WheelRegistration.RemoveForMachine);
+            Try(Loc.T("Removing the wheel interface for games ..."), () =>
             {
                 GameInstaller.ContentFolder = Folder;
                 LogitechSdkRegistration.Unregister(GameInstaller.BridgeDllPath);
             });
-            Try("Programm wird entfernt ...", () =>
+            Try(Loc.T("Removing the program ..."), () =>
             {
                 File.Delete(ShortcutPath);
                 Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
@@ -218,11 +216,11 @@ internal static class Installation
 
     public static string Describe(GameSetupResult result) => result.Outcome switch
     {
-        GameSetupOutcome.Done => $"{result.Game.Name}: eingerichtet.",
-        GameSetupOutcome.AlreadyDone => $"{result.Game.Name}: ist schon eingerichtet.",
-        GameSetupOutcome.NeedsAdmin => $"{result.Game.Name}: braucht Administratorrechte.",
-        GameSetupOutcome.SkippedAntiCheat => $"{result.Game.Name}: hat einen Cheat-Schutz und bleibt unverändert.",
-        _ => $"{result.Game.Name}: konnte nicht eingerichtet werden. Läuft das Spiel gerade? ({result.Folder}: {result.Error})",
+        GameSetupOutcome.Done => Loc.F($"{result.Game.Name}: set up."),
+        GameSetupOutcome.AlreadyDone => Loc.F($"{result.Game.Name}: is already set up."),
+        GameSetupOutcome.NeedsAdmin => Loc.F($"{result.Game.Name}: needs administrator rights."),
+        GameSetupOutcome.SkippedAntiCheat => Loc.F($"{result.Game.Name}: has anti-cheat protection and stays unchanged."),
+        _ => Loc.F($"{result.Game.Name}: could not be set up. Is the game running? ({result.Folder}: {result.Error})"),
     };
 
     private static IEnumerable<string> FoldersWithMarkers(string gameFolder) =>
@@ -252,7 +250,7 @@ internal static class Installation
         }
         catch (Exception ex)
         {
-            log.WriteLine($"Hat nicht geklappt: {ex.Message}");
+            log.WriteLine(Loc.F($"That did not work: {ex.Message}"));
             return false;
         }
     }
@@ -278,7 +276,7 @@ internal static class Installation
         }
     }
 
-    public const string UninstallTitle = AppInfo.Name + " entfernen";
+    public static string UninstallTitle { get; } = Loc.F($"Remove {AppInfo.Name}");
 
     private static int ParentId(string[] args)
     {
