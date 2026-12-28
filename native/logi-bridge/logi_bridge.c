@@ -157,6 +157,11 @@ static void record_open(void)
     if (n == 0 || n > MAX_PATH - 60) {
         return;
     }
+    /* Recording is switched off in the tool (see ForceRecorder.cs). */
+    swprintf(path + n, MAX_PATH - n, L"\\FfbWheel\\aufzeichnung-aus");
+    if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) {
+        return;
+    }
     SYSTEMTIME t;
     GetLocalTime(&t);
     swprintf(path + n, MAX_PATH - n, L"\\FfbWheel\\spiel-%04d%02d%02d-%02d%02d%02d.log", t.wYear, t.wMonth, t.wDay,

@@ -107,6 +107,12 @@ public sealed record AppConfig
     /// <summary>Start the tool together with Windows.</summary>
     public bool StartWithWindows { get; init; }
 
+    /// <summary>
+    /// Record every drive for later analysis, about 5 MB per minute. Installations from before this
+    /// setting keep recording; a first installation turns it off (see Installation.FinishForUser).
+    /// </summary>
+    public bool RecordDrives { get; init; } = true;
+
     /// <summary>Set up known games (see <see cref="Setup.GameSetupPolicy"/>) without being asked.</summary>
     public bool SetUpGamesAutomatically { get; init; } = true;
 

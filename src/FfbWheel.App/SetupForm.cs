@@ -25,7 +25,7 @@ internal sealed class SetupForm : Form
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
-        _text.Text = "Richtet dein Force-Feedback-Lenkrad komplett ein: Programm, Treiber, Anmeldung bei Windows und " +
+        _text.Text = "Richtet das Lenkrad FR-TEC FR-Force komplett ein: Programm, Treiber, Anmeldung bei Windows und " +
                      "Need for Speed Payback und Heat, falls sie installiert sind.\r\n\r\n" +
                      "Bitte das Lenkrad anstecken und den Schalter auf der Rückseite auf 900° stellen. Spiele vorher " +
                      "beenden. Windows fragt gleich einmal nach Administratorrechten.";

@@ -373,4 +373,29 @@ public class ForceTuningTests(Xunit.Abstractions.ITestOutputHelper output)
             Directory.Delete(folder, true);
         }
     }
+
+    [Fact]
+    public void Recording_can_be_switched_off_and_on_again()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "ffbwheel-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var recorder = new ForceRecorder(folder, "1.2.3") { Enabled = false };
+            recorder.Add(new ForceSample(100, 12.5, 30, 0.5, 0.25, 1.5, 7, 0.4, 0.01, 60, 0, 3000));
+            Assert.False(recorder.Mark("x"));
+            Assert.Equal([ForceRecorder.OffFile], Directory.GetFiles(folder).Select(f => Path.GetFileName(f)!));
+
+            recorder.Enabled = true;
+            recorder.Add(new ForceSample(200, 12.5, 30, 0.5, 0.25, 1.5, 7, 0.4, 0.01, 60, 0, 3000));
+            Assert.True(recorder.Mark("x"));
+            Assert.EndsWith(".log", Assert.Single(Directory.GetFiles(folder)));
+
+            recorder.Enabled = false;
+            Assert.False(recorder.Mark("x"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

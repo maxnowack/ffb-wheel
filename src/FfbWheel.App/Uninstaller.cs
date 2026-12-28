@@ -35,8 +35,32 @@ internal static class Uninstaller
 
         Autostart.Apply(false, Installation.ProgramPath);
         WheelRegistration.UnregisterForCurrentUser();
-        MessageBox.Show($"{AppInfo.Name} ist entfernt.", Installation.UninstallTitle,
-            MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (MessageBox.Show(
+                $"{AppInfo.Name} ist entfernt.\r\n\r\nAuch die Einstellungen, Protokolle und aufgezeichneten Fahrten löschen?",
+                Installation.UninstallTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+        {
+            DeleteUserFiles();
+        }
+    }
+
+    private static void DeleteUserFiles()
+    {
+        foreach (var folder in new[] { Logs.Folder, Path.GetDirectoryName(new ConfigStore().Path)! })
+        {
+            try
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, recursive: true);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                MessageBox.Show($"{folder} konnte nicht ganz gelöscht werden.", Installation.UninstallTitle,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
     }
 
     private static bool RemoveFrom(string folder)

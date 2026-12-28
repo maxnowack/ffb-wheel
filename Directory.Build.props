@@ -4,8 +4,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Authors>Max Nowack</Authors>
-    <Product>FFB Wheel Bridge</Product>
-    <Version>0.7.1</Version>
+    <Product>FFB Wheel</Product>
+    <Copyright>Copyright © 2026 Max Nowack</Copyright>
+    <Version>0.7.2</Version>
     <!-- Lets the Windows-only projects build on macOS/Linux too (no running, just compiling). -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>

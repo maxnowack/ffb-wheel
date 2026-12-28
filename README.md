@@ -41,6 +41,9 @@ deinstallieren.
 
 `FfbWheel-win-x64.zip` enthält das Tool ohne Installation und das Diagnose-Tool.
 
+Zum Weitergeben ist `FFB-Wheel-<Version>.zip` da: Setup, `LIESMICH.txt` für Nutzer, Lizenzen und Prüfsumme.
+`build-windows.sh` baut es. Die Thrustmaster-Installer und `treiber-x64/` gehören nicht hinein.
+
 ### Force Feedback ein- und ausschalten
 
 Im Menü des Symbols im Infobereich (*Force Feedback*) oder im Fenster unter *Force Feedback*. Aus heißt:
@@ -86,6 +89,7 @@ Vier Eigenheiten aus den Aufzeichnungen mit Payback gleicht das Tool aus:
 - Das Lenkrad spielt schwache Kräfte viel zu stark (`WheelResponse`, Kennlinie aus der Messung).
 - Feder und Dämpfer des Spiels rechnet das Tool selbst, statt sie dem Lenkrad zu überlassen.
 
+Aufgezeichnet wird nur mit *Fahrten aufzeichnen* unter *Force Feedback*; bei einer neuen Installation ist das aus.
 Aufzeichnungen in `%LOCALAPPDATA%\FfbWheel` (die letzten fünf bleiben erhalten, alle nutzen dieselbe Uhr):
 
 - `kraefte-*.log`: Lenkung, Pedale, Tasten, Kraft des Spiels, gespielte Kraft, Modellwerte, Bewertungen

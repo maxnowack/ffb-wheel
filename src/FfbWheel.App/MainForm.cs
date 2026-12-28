@@ -431,6 +431,14 @@ internal sealed class MainForm : Form
         var pack = new Button { Text = "Alle Protokolle speichern …", AutoSize = true };
         pack.Click += (_, _) => SaveLogs();
         AddWide(layout, Row(measure, pack));
+        var record = new CheckBox
+        {
+            Text = "Fahrten aufzeichnen (für die Fehlersuche, etwa 5 MB pro Minute)",
+            AutoSize = true,
+            Checked = _app.Config.RecordDrives,
+        };
+        record.CheckedChanged += (_, _) => Update(c => c with { RecordDrives = record.Checked });
+        AddWide(layout, record);
 
         var invert = new CheckBox { Text = "Kräfte links/rechts umkehren", AutoSize = true, Checked = ffb.InvertForces };
         invert.CheckedChanged += (_, _) => Update(c => c with

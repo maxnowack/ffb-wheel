@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Reflection;
 using FfbWheel.Config;
 using FfbWheel.Setup;
+using FfbWheel.Wheel;
 using FfbWheel.Windows.Logi;
 using FfbWheel.Windows.Registration;
 using FfbWheel.Windows.Setup;
@@ -65,7 +66,7 @@ internal static class Installation
         var config = store.Load();
         if (firstInstallation)
         {
-            config = config with { StartWithWindows = true };
+            config = config with { StartWithWindows = true, RecordDrives = false };
             store.Save(config);
         }
 
@@ -99,6 +100,11 @@ internal static class Installation
         {
             var known = WheelRegistration.IsRegisteredForMachine();
             WheelRegistration.WriteForMachine(24);
+            if (HidWheelTransport.ListDevices().All(d => (d.VendorId, d.ProductId) != (HidWheelTransport.DefaultVendorId, HidWheelTransport.DefaultProductId)))
+            {
+                log.WriteLine("Hinweis: Kein FR-TEC FR-Force gefunden. Ist es angesteckt? Andere Lenkräder werden noch nicht unterstützt.");
+            }
+
             // A game that is running would lose the wheel, so only restart it if that is necessary.
             if (known)
             {

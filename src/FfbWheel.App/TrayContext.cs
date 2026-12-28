@@ -55,6 +55,7 @@ internal sealed class TrayContext : ApplicationContext
         _service.PositionJumped += n => _recorder.Mark($"Positionssprung {n}");
         _service.InputChanged += (_, state) => _recorder.SetInput(state.Gas, state.Brake, (uint)state.Buttons);
         _recorder.SetTuning(_config.ForceFeedback);
+        _recorder.Enabled = _config.RecordDrives;
         Tuner = new FeelTuner(
             () => _config.ForceFeedback,
             feel => UpdateConfig(Config with { ForceFeedback = feel }),
@@ -148,6 +149,7 @@ internal sealed class TrayContext : ApplicationContext
         var autostartChanged = config.StartWithWindows != _config.StartWithWindows;
         _config = config;
         _recorder.SetTuning(config.ForceFeedback);
+        _recorder.Enabled = config.RecordDrives;
         _service.ApplyConfig(config);
         ApplyRegistration();
         if (autostartChanged)

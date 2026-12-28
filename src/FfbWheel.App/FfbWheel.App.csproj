@@ -7,6 +7,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>FfbWheel.App</RootNamespace>
     <AssemblyName>FfbWheel</AssemblyName>
+    <!-- Shown in the file's properties and in Windows' admin prompt. -->
+    <AssemblyTitle>FFB Wheel</AssemblyTitle>
+    <Description>FFB Wheel</Description>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- Publish as one self-contained exe: no .NET installation needed on the gaming PC. -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -30,6 +33,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\..\LIZENZEN.txt" LogicalName="payload/LIZENZEN.txt" />
     <!-- The same DLLs inside the program, so that FfbWheel-Setup.exe is a single file (see Installation.cs). -->
     <EmbeddedResource Include="..\..\native\logi-bridge\bin\LogitechSteeringWheelEnginesWrapper.dll" LogicalName="payload/logi-bridge/LogitechSteeringWheelEnginesWrapper.dll" Condition="Exists('..\..\native\logi-bridge\bin\LogitechSteeringWheelEnginesWrapper.dll')" />
     <EmbeddedResource Include="..\..\native\dinput8-proxy\bin\x64\dinput8.dll" LogicalName="payload/dinput8-adapter/x64/dinput8.dll" Condition="Exists('..\..\native\dinput8-proxy\bin\x64\dinput8.dll')" />

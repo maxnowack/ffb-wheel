@@ -27,6 +27,9 @@ public sealed class ForceRecorder : IDisposable
     /// <summary>Written by the DLL inside the game: every call with its time.</summary>
     public const string GameFilePrefix = "spiel-";
 
+    /// <summary>While this file exists, the DLL inside the game does not record (see logi_bridge.c).</summary>
+    public const string OffFile = "aufzeichnung-aus";
+
     private const int KeepFiles = 5;
     private const long MaxBytes = 80_000_000;
     private const double SampleIntervalMs = 7.5;
@@ -38,6 +41,7 @@ public sealed class ForceRecorder : IDisposable
     private readonly string _version;
     private readonly Lock _lock = new();
     private StreamWriter? _writer;
+    private bool _enabled = true;
     private string _tuning = "";
     private double _gas, _brake;
     private uint _buttons;
@@ -47,6 +51,36 @@ public sealed class ForceRecorder : IDisposable
     {
         _folder = folder;
         _version = version;
+    }
+
+    /// <summary>Turning it off ends the current recording.</summary>
+    public bool Enabled
+    {
+        set
+        {
+            lock (_lock)
+            {
+                _enabled = value;
+                var off = Path.Combine(_folder, OffFile);
+                Try(() =>
+                {
+                    if (value)
+                    {
+                        File.Delete(off);
+                    }
+                    else
+                    {
+                        Directory.CreateDirectory(_folder);
+                        File.WriteAllText(off, "");
+                    }
+                });
+                if (!value && _writer is { } writer)
+                {
+                    Try(writer.Dispose);
+                    _writer = null;
+                }
+            }
+        }
     }
 
     public void Add(ForceSample s)
@@ -126,7 +160,7 @@ public sealed class ForceRecorder : IDisposable
 
     private void Write(string line, bool open)
     {
-        if (_writer is null && open)
+        if (_writer is null && open && _enabled)
         {
             Try(Open);
         }

@@ -1,0 +1,71 @@
+FFB Wheel @VERSION@
+===================
+
+Macht das Lenkrad FR-TEC FR-Force am PC für Need for Speed Payback und Heat
+nutzbar, mit Force Feedback. Für Spiele, die nur Gamepads kennen, gibt es
+einen Xbox-Modus.
+
+DAS BRAUCHST DU
+- Windows 10 (ab Version 2004) oder Windows 11, 64 Bit
+- das Lenkrad FR-TEC FR-Force. Andere Lenkräder gehen noch nicht.
+- Internet während der Installation (für den Treiber ViGEmBus)
+
+INSTALLIEREN
+1. Schalter hinten am Lenkrad auf 900° stellen, Lenkrad anstecken.
+2. Spiele beenden.
+3. FfbWheel-Setup.exe starten, "Installieren" klicken und die Frage nach
+   Administratorrechten bestätigen.
+4. Spiel starten. Das Tool läuft neben der Uhr und startet mit Windows.
+
+Windows warnt beim ersten Start ("Der Computer wurde durch Windows
+geschützt"), weil das Setup nicht signiert ist. Weiter geht es mit
+"Weitere Informationen" und dann "Trotzdem ausführen". Mach das nur, wenn du
+die Datei aus einer Quelle hast, der du vertraust. Ob sie unverändert ist,
+zeigt die Prüfsumme in SHA256.txt. In der PowerShell:
+   Get-FileHash FfbWheel-Setup.exe
+
+VORSICHT
+Das Lenkrad kann sich kräftig und plötzlich von selbst drehen. Montiere es
+fest, greif nicht zwischen die Speichen und halte Kinder fern.
+Strg+Alt+F10 schaltet die Kräfte ab. Nur der Anschlag am Ende des Lenkwinkels
+bleibt.
+
+WÄHREND DER FAHRT
+Strg+Alt+F1    Fahrgefühl-Suche starten, danach: "diese Version ist besser"
+Strg+Alt+F2    "diese Version ist schlechter"
+Strg+Alt+F3    mit der bisher besten vergleichen
+Strg+Alt+F10   Force Feedback an/aus
+Die Stärke und alles Weitere stellst du im Fenster des Tools ein.
+
+WENN ETWAS NICHT GEHT
+- Das Spiel reagiert nicht auf das Lenkrad: Im Tool muss "Ausgabe für Spiele"
+  auf der normalen Einstellung stehen, nicht auf Xbox. Danach Spiel neu starten.
+- Spiel nicht gefunden: im Tool "Spiel einrichten ..." wählen.
+- Geht es gar nicht: "Ausgabe für Spiele" auf den Xbox-Controller stellen. Dann
+  gibt es Vibration, aber kein echtes Force Feedback.
+- Für die Fehlersuche: im Tool unter "Force Feedback" die Option "Fahrten
+  aufzeichnen" einschalten, das Spiel neu starten, fahren und dann "Alle
+  Protokolle speichern ..." wählen. Die Zip-Datei kann Ordnernamen von deinem PC
+  enthalten, also auch deinen Windows-Benutzernamen.
+
+WAS DAS SETUP ÄNDERT
+- Programm in C:\Program Files\FfbWheel, Autostart
+- Treiber ViGEmBus (vom Hersteller geladen und geprüft)
+- Anmeldung des Lenkrads und einer Ersatz-DLL für die Logitech-Schnittstelle in
+  der Windows-Registry
+- eine Datei "dinput8.dll" im Ordner von Payback und Heat. Das Spiel sieht das
+  Lenkrad dadurch als Logitech G29.
+Spiele mit erkanntem Cheat-Schutz bleiben unverändert. Trotzdem gilt: Ob ein
+Anbieter solche Dateien im Online-Modus duldet, ist nicht bekannt. Du benutzt
+es auf eigenes Risiko.
+
+Das Tool sendet keine Daten ins Internet.
+
+ENTFERNEN
+Windows-Einstellungen, Apps, "FFB Wheel". Die Spiele bekommen ihre Dateien
+zurück. ViGEmBus hat dort einen eigenen Eintrag.
+
+HINWEISE
+Ohne Gewähr. Dieses Tool ist ein privates Projekt und steht in keiner Verbindung
+zu Logitech, FR-TEC, Electronic Arts oder Microsoft. Die Namen gehören ihren
+Inhabern. Lizenzen der enthaltenen Software: LIZENZEN.txt.
