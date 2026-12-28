@@ -20,11 +20,17 @@ The app is in German if Windows is set to German, and in English otherwise.
 
 **Download:** [latest version](https://github.com/maxnowack/ffb-wheel/releases/latest)
 
+| Force feedback | Settings |
+|---|---|
+| <img src="docs/images/force-feedback.png" width="420" alt="Force feedback tab: overall strength, search for the steering feel, versions to choose from, and force tests"> | <img src="docs/images/settings.png" width="420" alt="Settings tab: output for games, Logitech G29 mode, steering angle and pedals"> |
+
 ## Setup on Windows 10/11
 
 1. Set the switch on the back of the wheel to **900°** and plug in the wheel.
 2. Start `FfbWheel-Setup.exe` → **Install** → confirm the administrator prompt.
 3. Start the game.
+
+<img src="docs/images/setup.png" width="420" alt="Setup window with a single Install button">
 
 The setup does everything in one go:
 
@@ -195,7 +201,7 @@ the Mac; it is not assigned.
 ## Status
 
 **Tried on Windows with the real wheel:** setup, NFS Payback as a Logitech G29 with force feedback, and the
-Xbox mode (versions up to 0.7.0).
+Xbox mode (versions up to 0.7.0). Version 0.8.0 was installed on a clean Windows without a wheel.
 
 **Not tried yet:** NFS Heat, and the changes since version 0.7.1.
 
