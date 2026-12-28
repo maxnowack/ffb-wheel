@@ -18,6 +18,8 @@ Das Tool hilft dort, wo das nicht reicht:
 Solange keine dieser Funktionen Kräfte braucht, schickt das Tool nichts ans Lenkrad. So kommt es
 Spielen mit eigenem Force Feedback nicht in die Quere.
 
+**Download:** [neueste Version](https://github.com/maxnowack/ffb-wheel/releases/latest)
+
 ## Einrichtung unter Windows 10/11
 
 1. Schalter auf der Rückseite des Lenkrads auf **900°** stellen, Lenkrad anstecken.
@@ -42,7 +44,7 @@ deinstallieren.
 `FfbWheel-win-x64.zip` enthält das Tool ohne Installation und das Diagnose-Tool.
 
 Zum Weitergeben ist `FFB-Wheel-<Version>.zip` da: Setup, `LIESMICH.txt` für Nutzer, Lizenzen und Prüfsumme.
-`build-windows.sh` baut es. Die Thrustmaster-Installer und `treiber-x64/` gehören nicht hinein.
+`build-windows.sh` baut es.
 
 ### Force Feedback ein- und ausschalten
 
@@ -218,12 +220,13 @@ Setup, ob Heat und Payback das Lenkrad als G29 annehmen und das Force Feedback i
 
 Einstellungen liegen in `%APPDATA%\FfbWheel\config.json` (Mac: `~/.config/FfbWheel/`).
 
-`FFBRW_*.exe` und `treiber-x64/` gehören zum ursprünglich geplanten Thrustmaster-Lenkrad und werden
-hierfür nicht gebraucht. Dessen Unterstützung (I-Force, vJoy) steckt noch in der Git-Historie (`bd7f62d`).
+Die ersten Commits unterstützten noch ein Thrustmaster-Lenkrad (I-Force, vJoy).
 
 ## Lizenzen
 
+FFB Wheel steht unter der [MIT-Lizenz](LICENSE). Lizenzen der enthaltenen Software: [LIZENZEN.txt](LIZENZEN.txt).
+
 - [HidSharp](https://www.zer7.com/software/hidsharp): Apache-2.0. ViGEmBus wird beim Installieren geladen, nicht mitgeliefert.
 - Ersatz-DLL und Adapter enthalten keinen Code von Logitech. Sie geben das Lenkrad gegenüber dem
-  Spiel als Logitech-Modell aus; gedacht für den privaten Gebrauch, vor einer Veröffentlichung
-  Namens- und Markenfragen klären.
+  Spiel als Logitech-Modell aus. Das Projekt steht in keiner Verbindung zu Logitech, FR-TEC,
+  Electronic Arts oder Microsoft; die Namen gehören ihren Inhabern.

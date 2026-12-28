@@ -68,4 +68,6 @@ zurück. ViGEmBus hat dort einen eigenen Eintrag.
 HINWEISE
 Ohne Gewähr. Dieses Tool ist ein privates Projekt und steht in keiner Verbindung
 zu Logitech, FR-TEC, Electronic Arts oder Microsoft. Die Namen gehören ihren
-Inhabern. Lizenzen der enthaltenen Software: LIZENZEN.txt.
+Inhabern.
+Quellcode (MIT-Lizenz): https://github.com/maxnowack/ffb-wheel
+Lizenzen der enthaltenen Software: LIZENZEN.txt
